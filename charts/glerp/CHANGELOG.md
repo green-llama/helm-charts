@@ -3,6 +3,15 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## glerp_project_management v0.1.0 shipped (not installed by default)
+
+- Image: adds glerp_project_management v0.1.0 (sprints, boards, burndown and flow metrics,
+  strategy and roadmapping, four Insights workbooks). It requires erpnext and insights.
+- Chart: it is NOT in `jobs.createSite.installApps`. To enable it on a site, add
+  `glerp_project_management` to that site's installApps and upgrade, or run
+  `bench --site <site> install-app glerp_project_management` then `bench --site <site> migrate`.
+  On install it rearranges the site's Projects sidebar once.
+
 ## frappe_theme removed from the image; transition steps removed
 
 Every site has uninstalled frappe_theme, so the 1.0.82 / 1.0.108 transition is over.
