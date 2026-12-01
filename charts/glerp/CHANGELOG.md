@@ -3,6 +3,16 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## glerp_branding v2.0.2 and glerp_ai_intake v2.2.1
+
+- glerp_branding v2.0.2: Help > Green Llama Support, the user-menu "GLerp Support" item and About
+  open https://greenllama.tech/portal. A site can point them at its own helpdesk with
+  `bench --site <site> set-config glerp_support_url <url>`. The migrate job updates the existing
+  navbar item.
+- glerp_ai_intake v2.2.1: emailed replies join the Issue thread and reopen it (threaded by
+  In-Reply-To too), new Issues get the sender's Contact, "Auto-Escalate Urgent Issues" assigns the
+  Escalation User, and AI customer / Issue Type matches are exact.
+
 ## glerp_project_management v0.1.0 shipped (not installed by default)
 
 - Image: adds glerp_project_management v0.1.0 (sprints, boards, burndown and flow metrics,
