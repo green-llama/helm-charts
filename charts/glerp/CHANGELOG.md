@@ -3,6 +3,19 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## glerp_ai_agent v2.5.0, glerp_ai_core v2.3.0, glerp_ai_intake v2.3.0, glerp_branding v2.0.3, glerp_project_management v0.1.1
+
+- glerp_branding v2.0.3 FIXES ToDo creation on sites that had frappe_theme. Its uninstall left
+  frappe_theme's ToDo custom fields (custom_title mandatory) and property setters behind, so every
+  ToDo made from code failed (assignments, Assignment Rules, Intake escalation). A migrate patch
+  removes exactly those, only while frappe_theme isn't installed. Columns and their data stay.
+- glerp_ai_agent v2.5.0 + glerp_ai_core v2.3.0 (pinned together; agent needs core >= 2.3): strategy
+  drafting for glerp_project_management (needs orchestrator >= 2.8.0); "Strategy capture" usage.
+- glerp_ai_intake v2.3.0: erpnext_email_parser skips DocTypes intake handles; the site-wide
+  on_trash hook no longer commits; new (reference_doctype, reference_name) index on migrate.
+- glerp_project_management v0.1.1: Key Result -> Metric picker works without an Insights role.
+- installApps unchanged: glerp_ai_agent and glerp_project_management remain opt-in per site.
+
 ## glerp_branding v2.0.2 and glerp_ai_intake v2.2.1
 
 - glerp_branding v2.0.2: Help > Green Llama Support, the user-menu "GLerp Support" item and About
