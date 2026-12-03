@@ -230,7 +230,7 @@ image:
   pullPolicy: Always
   repository: ghcr.io/green-llama/glerp-image
   # tag is managed automatically by glerp-image/.github/workflows/build.yml. Do not hand-edit.
-  tag: 1.0.87
+  tag: 1.0.88
 imagePullSecrets:
   - name: ghcr-cred
 ingress:
@@ -249,6 +249,15 @@ jobs:
   # Default 1h keeps logs available briefly for debugging, then cleans up. Set "" / null to
   # disable auto-deletion.
   ttlSecondsAfterFinished: 3600
+  # Apps to remove from existing sites. Before migrate, the new-site (upgrade) and migrate jobs run
+  # `bench --site <site> uninstall-app <app> --yes` for each entry that is installed on the site and
+  # whose code is in the image; other sites skip it. uninstall-app backs the site up first.
+  # Keep the app's code in apps.json until every site has run this; only then drop the code and
+  # this entry (an installed app whose code is gone breaks migrate).
+  # erpnext_email_parser: retired 2026-12 (Frappe 16.60 + glerp_ai_intake cover it). Remove this
+  # entry and its apps.json line once every site is confirmed clean.
+  uninstallApps:
+    - erpnext_email_parser
   backup:
     affinity: {}
     backoffLimit: 0
@@ -317,7 +326,6 @@ jobs:
       - webshop
       - posawesome
       - dfp_external_storage
-      - erpnext_email_parser
       - glerp_branding
       - glerp_bigbulk_import
       - glerp_ai_core

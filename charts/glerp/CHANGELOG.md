@@ -3,6 +3,22 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## erpnext_email_parser retirement, phase 1; glerp_fitness v0.16.4
+
+- New `jobs.uninstallApps` (default: `[erpnext_email_parser]`). On an existing site, the new-site
+  (upgrade) and migrate jobs run `bench --site <site> uninstall-app <app> --yes` BEFORE migrate for
+  each entry that is installed and whose code is in the image. uninstall-app takes its own backup
+  first. Sites without the app skip it; a failed uninstall is logged and the job continues.
+  Removing erpnext_email_parser drops its 5 DocTypes and their tables, its Email Account custom
+  fields (columns stay) and its Module Def; migrate then removes its Scheduled Job Types.
+- erpnext_email_parser is no longer in the default installApps, and stays in the image pinned to
+  commit 181cc4a (what sites run now) until every site is clean. **Phase 2** (a later chart):
+  remove it from `jobs.uninstallApps` and from apps.json. Never drop the code first.
+- Optional per-site tidy-up afterwards: `bench --site <site> set-config email_parser_log_level ""`
+  is harmless to leave; the key is unused.
+- glerp_fitness v0.16.4: Gym dashboard (`gym_dashboard` patch, client snapshot DocTypes, 5 desk
+  dashboards, updated Fitness workbook) and a new daily job refreshing client snapshots.
+
 ## glerp_ai_agent v2.5.0, glerp_ai_core v2.3.0, glerp_ai_intake v2.3.0, glerp_branding v2.0.3, glerp_project_management v0.1.1
 
 - glerp_branding v2.0.3 FIXES ToDo creation on sites that had frappe_theme. Its uninstall left

@@ -264,3 +264,24 @@ sessions and user caches are untouched. Never fails the job. One line, for folde
 {{- define "glerp.clearAppCache" -}}
 ./env/bin/python -c 'import json,redis; u=json.load(open("sites/common_site_config.json")).get("redis_cache"); r=redis.from_url(u) if u else None; names=("all_apps","installed_apps","app_hooks","app_modules","installed_app_modules","module_app","module_installed_app","scheduler_events"); ks=[k for n in names for k in r.scan_iter(match="*|"+n, count=1000)] if r else []; ks and r.delete(*ks); print("redis cache: cleared "+str(len(ks))+" cached app-list/hooks key(s)")' || echo "redis cache: could not clear the cached app lists (continuing)"
 {{- end -}}
+
+{{/*
+Uninstall each jobs.uninstallApps entry from the site (${SITE_NAME}) when it is installed there and
+its code is in this image. Runs before migrate, so migrate then removes the app's leftover Scheduled
+Job Types. Sites without the app skip it. A failed uninstall is logged and the job continues: the
+site keeps the app, and migrate still works because the code is still in the image.
+uninstall-app takes its own site backup first (sites/<site>/private/backups).
+Multi-line: include with nindent inside a literal (|) block.
+*/}}
+{{- define "glerp.uninstallApps" -}}
+{{- if .Values.jobs.uninstallApps }}
+for _ua in {{ range .Values.jobs.uninstallApps }}"{{ . }}" {{ end }}; do
+    if [ -d "apps/${_ua}" ] && bench --site "${SITE_NAME}" list-apps 2>/dev/null | awk 'NF{print $1}' | grep -xF "${_ua}" >/dev/null; then
+        echo "uninstallApps: uninstalling ${_ua} from ${SITE_NAME} (a backup is taken first)";
+        bench --site "${SITE_NAME}" uninstall-app "${_ua}" --yes || echo "WARNING: could not uninstall ${_ua} from ${SITE_NAME}; it stays installed (continuing)";
+    else
+        echo "uninstallApps: ${_ua} is not installed on ${SITE_NAME}";
+    fi
+done
+{{- end }}
+{{- end -}}

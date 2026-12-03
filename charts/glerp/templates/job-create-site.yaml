@@ -257,6 +257,11 @@ spec:
             # `bench list-apps` prints "<app> <version> <branch>" per line, so keep only the first
             # column; an exact-line match on the raw output never matched, so every upgrade re-ran
             # install-app on every app.
+            if [ "${do_create}" = "0" ]; then
+                # Retire apps listed in jobs.uninstallApps (before migrate), then refresh the list.
+                {{- include "glerp.uninstallApps" . | nindent 16 }}
+                bench --site "${SITE_NAME}" list-apps > /tmp/installed_apps.txt
+            fi
             awk 'NF{print $1}' /tmp/installed_apps.txt > /tmp/installed_names.txt
             {{- if .Values.jobs.createSite.migrateAfterAppSync }}
             # EXISTING site: migrate BEFORE installing any new app. A new app's install syncs its
