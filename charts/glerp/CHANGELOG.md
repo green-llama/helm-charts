@@ -3,6 +3,14 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## glerp_ai_intake v2.3.1, glerp_fitness v0.16.5
+
+- glerp_ai_intake v2.3.1: pushed AI results and email intake jobs run as Administrator (fixes
+  "User don't have permissions to select/read this account" creating Purchase Invoices). No migrate
+  steps.
+- glerp_fitness v0.16.5: migrate adds a "fitness client" flag on Customer (fitness_client_flag) and a
+  Session Part field on Personal Training Exercise (exercise_session_part), plus 0.16.4's gym_dashboard.
+
 ## erpnext_email_parser retirement, phase 1; glerp_fitness v0.16.4
 
 - New `jobs.uninstallApps` (default: `[erpnext_email_parser]`). On an existing site, the new-site
