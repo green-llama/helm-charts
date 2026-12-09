@@ -266,22 +266,65 @@ sessions and user caches are untouched. Never fails the job. One line, for folde
 {{- end -}}
 
 {{/*
-Uninstall each jobs.uninstallApps entry from the site (${SITE_NAME}) when it is installed there and
-its code is in this image. Runs before migrate, so migrate then removes the app's leftover Scheduled
-Job Types. Sites without the app skip it. A failed uninstall is logged and the job continues: the
-site keeps the app, and migrate still works because the code is still in the image.
-uninstall-app takes its own site backup first (sites/<site>/private/backups).
+Set the site's host_name so Frappe builds https:// URLs (callbacks, email, print links) with the
+external port: https://${SITE_NAME}[:tenant.externalPort]. Blank or 443 adds no port.
+Behind TLS-terminating Traefik, get_url() otherwise falls back to http://<site>.
+Sets it when unset, and when it is still the chart's own portless default (https://${SITE_NAME})
+but a non-443 port is configured. Any other value (custom domain or port) is left as-is.
 Multi-line: include with nindent inside a literal (|) block.
 */}}
-{{- define "glerp.uninstallApps" -}}
-{{- if .Values.jobs.uninstallApps }}
-for _ua in {{ range .Values.jobs.uninstallApps }}"{{ . }}" {{ end }}; do
-    if [ -d "apps/${_ua}" ] && bench --site "${SITE_NAME}" list-apps 2>/dev/null | awk 'NF{print $1}' | grep -xF "${_ua}" >/dev/null; then
-        echo "uninstallApps: uninstalling ${_ua} from ${SITE_NAME} (a backup is taken first)";
-        bench --site "${SITE_NAME}" uninstall-app "${_ua}" --yes || echo "WARNING: could not uninstall ${_ua} from ${SITE_NAME}; it stays installed (continuing)";
-    else
-        echo "uninstallApps: ${_ua} is not installed on ${SITE_NAME}";
-    fi
-done
+{{- define "glerp.ensureHostName" -}}
+_port="{{ default "" .Values.tenant.externalPort | toString | trim }}"
+_want="https://${SITE_NAME}"
+if [ -n "${_port}" ] && [ "${_port}" != "443" ]; then _want="${_want}:${_port}"; fi
+_cur="$(python -c 'import json,os,sys; c=json.load(open(os.path.join("sites",sys.argv[1],"site_config.json"))); print(c.get("host_name") or "")' "${SITE_NAME}" 2>/dev/null || true)"
+if [ -z "${_cur}" ] || { [ "${_cur}" = "https://${SITE_NAME}" ] && [ "${_cur}" != "${_want}" ]; }; then
+    echo "host_name for ${SITE_NAME}: '${_cur:-unset}' -> ${_want}";
+    bench --site "${SITE_NAME}" set-config host_name "${_want}";
+else
+    echo "host_name already set for ${SITE_NAME} (${_cur}) -> leaving as-is";
+fi
+{{- end -}}
+
+{{/*
+NEW sites only: set System Settings time_zone to jobs.createSite.timeZone right after bench new-site,
+before any other app is installed. Without it Frappe stamps the jobs it creates in its default zone
+(Asia/Kolkata), so Scheduled Job Types that have never run look as if they ran hours in the future
+and don't start until then. Job types new-site already created with a future timestamp get
+last_execution = now. The setup wizard can still change the zone. Blank timeZone skips this.
+Never fails the job. Multi-line: include with nindent inside a literal (|) block.
+*/}}
+{{- define "glerp.setSiteTimezone" -}}
+{{- if .Values.jobs.createSite.timeZone }}
+/home/frappe/frappe-bench/env/bin/python -W ignore - "${SITE_NAME}" "{{ .Values.jobs.createSite.timeZone }}" <<'GLERP_TZ_PY' || echo "WARNING: could not set the site time zone (continuing)"
+import os, sys
+from zoneinfo import ZoneInfo
+
+site, tz = sys.argv[1], sys.argv[2]
+ZoneInfo(tz)  # unknown zone -> error, nothing changed
+os.chdir("/home/frappe/frappe-bench/sites")
+import frappe
+
+frappe.init(site, sites_path=".")
+frappe.connect()
+from frappe.core.doctype.system_settings.system_settings import clear_system_settings_cache
+
+# What System Settings.on_update does for this field, without re-validating the whole form.
+frappe.db.set_single_value("System Settings", "time_zone", tz)
+frappe.db.set_default("time_zone", tz)
+frappe.db.commit()
+clear_system_settings_cache()
+frappe.local.system_settings = None
+now = frappe.utils.now_datetime()
+future = frappe.db.sql_list(
+    "select name from `tabScheduled Job Type` where last_execution is null and creation > %s", now
+)
+for name in future:
+    frappe.db.set_value("Scheduled Job Type", name, "last_execution", now, update_modified=False)
+frappe.db.commit()
+print(f"time zone: {tz}; reset last run on {len(future)} future-dated scheduled job(s)")
+frappe.destroy()
+GLERP_TZ_PY
 {{- end }}
 {{- end -}}
+

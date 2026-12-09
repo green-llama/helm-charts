@@ -34,9 +34,9 @@ questions:
   - variable: tenant.externalPort
     label: HTTPS / Monitor port
     description: >-
-      External HTTPS port the site is reached on, used to build the monitoring-probe URL
-      https://<namespace>.<domain>:<port>. Leave BLANK for standard 443 (production). On the
-      dev cluster set 10443 (dev HTTPS is NATed to :443). Review the resulting URL after install.
+      External HTTPS port the site is reached on. Used for the monitoring-probe URL and the site's
+      host_name (https://<site>:<port>, for callbacks and links in emails). Leave BLANK for
+      standard 443 (production). On the dev cluster set 10443 (dev HTTPS is NATed to :443).
     type: string
     default: ""
     required: false

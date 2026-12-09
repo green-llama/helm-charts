@@ -3,6 +3,48 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## glerp_fitness v0.16.6
+
+- Away clients: Personal Training Settings > Client Lists > Away After (Days), default 60 (patch
+  v0_16.client_list_days). Needs `bench migrate`; the migrate job runs it.
+
+## New sites start in America/Chicago (jobs.createSite.timeZone)
+
+On a new site Frappe stamped its scheduled jobs in its default zone (Asia/Kolkata) before the site's
+zone was set, so jobs that had never run (the email queue flush included) waited until that
+future time to start. Seen on glfam.dev.greenllama.tech: all 143 jobs, about 9.5 h late.
+- New `jobs.createSite.timeZone` (default `America/Chicago`). Right after `bench new-site`, before
+  other apps install, the job sets System Settings time_zone to it and gives any job type that
+  new-site already stamped in the future a last run of now.
+- New sites only; existing sites are never changed. The setup wizard can still change the zone.
+  Blank skips the step. A failure here is logged and never stops the job.
+
+## fix: host_name includes the external HTTPS port (tenant.externalPort)
+
+On the dev cluster (ingress on :10443) new sites got `host_name = https://<site>` with no port, so
+webhook callbacks (GLerp AI Intake), agent record lookups and absolute URLs in emails went to :443.
+- The new-site and migrate jobs now set host_name to `https://<site>:<tenant.externalPort>`. Blank or
+  443 adds no port (production unchanged).
+- A site still on the chart's old portless default gets the port added on its next upgrade/migrate.
+  Any other host_name (custom domain or port) is left as-is.
+
+## glerp_branding v2.0.4
+
+- New sites only (no patches, existing sites unchanged): Website Settings brand and splash images
+  default to the Green Llama heads where unset, and the email footer reads "Sent via GLerp"
+  (standard ERPNext footer disabled).
+
+## erpnext_email_parser retirement, phase 2: removed from the image
+
+Every site has uninstalled erpnext_email_parser (chart 1.0.114 / 1.0.115), so:
+- the app is removed from apps.json;
+- `jobs.uninstallApps` and the uninstall step in the new-site and migrate jobs are removed. Stored
+  values that still set `jobs.uninstallApps` are ignored.
+
+**Before upgrading:** the site must not have erpnext_email_parser installed (it would fail to migrate
+with "No module named erpnext_email_parser"). Run `bench --site <site> uninstall-app
+erpnext_email_parser --yes` on 1.0.115 first.
+
 ## glerp_ai_intake v2.3.1, glerp_fitness v0.16.5
 
 - glerp_ai_intake v2.3.1: pushed AI results and email intake jobs run as Administrator (fixes

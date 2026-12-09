@@ -204,6 +204,7 @@ spec:
                   --mariadb-root-password=${DB_ROOT_PASSWORD} \
                   --force \
                 ;
+                {{- include "glerp.setSiteTimezone" . | nindent 12 }}
                 bench --site "${SITE_NAME}" list-apps > /tmp/installed_apps.txt
             fi
 
@@ -257,11 +258,6 @@ spec:
             # `bench list-apps` prints "<app> <version> <branch>" per line, so keep only the first
             # column; an exact-line match on the raw output never matched, so every upgrade re-ran
             # install-app on every app.
-            if [ "${do_create}" = "0" ]; then
-                # Retire apps listed in jobs.uninstallApps (before migrate), then refresh the list.
-                {{- include "glerp.uninstallApps" . | nindent 16 }}
-                bench --site "${SITE_NAME}" list-apps > /tmp/installed_apps.txt
-            fi
             awk 'NF{print $1}' /tmp/installed_apps.txt > /tmp/installed_names.txt
             {{- if .Values.jobs.createSite.migrateAfterAppSync }}
             # EXISTING site: migrate BEFORE installing any new app. A new app's install syncs its
@@ -287,17 +283,8 @@ spec:
                 fi
             done
 
-            # Ensure host_name is set so Frappe builds https:// URLs (callback/email/print links).
-            # Behind TLS-terminating Traefik, get_url() otherwise falls back to http://<site>, which
-            # breaks backend callbacks (e.g. voice-note audio fetch) and emits http links. MERGE, not
-            # overwrite: only set it if currently unset, so a site with a custom domain/port keeps its
-            # value. Read site_config.json directly (unambiguous for unset keys across bench versions).
-            if python -c 'import json,os,sys; c=json.load(open(os.path.join("sites",sys.argv[1],"site_config.json"))); sys.exit(0 if c.get("host_name") else 1)' "${SITE_NAME}" 2>/dev/null; then
-                echo "host_name already set for ${SITE_NAME} -> leaving as-is";
-            else
-                echo "host_name unset for ${SITE_NAME} -> setting https://${SITE_NAME}";
-                bench --site "${SITE_NAME}" set-config host_name "https://${SITE_NAME}";
-            fi
+            # host_name = https://<site>[:tenant.externalPort] (see glerp.ensureHostName).
+            {{- include "glerp.ensureHostName" . | nindent 12 }}
 
             {{- if .Values.jobs.createSite.migrateAfterAppSync }}
             # New site, or new apps were just installed: migrate (again) so their after_migrate hooks
