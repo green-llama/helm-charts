@@ -22,7 +22,9 @@ Same platform as `k8-glerp-ai-intake`:
   (`updatePolicy: IfNotExists`); `ghcr-cred` is pulled from the shared
   `secret/data/github/ghcr-cred` path.
 - external-dns (for the IngressRoute CNAME).
-- A `StorageClass` for the four PVCs (Qdrant, Postgres, Redis, TEI model cache).
+- Longhorn LUKS StorageClass `longhorn-crypto-mariadb-rwo` (or another `longhorn-crypto-*` class) for
+  the client-data volumes (Qdrant, Postgres, Redis). The chart refuses any other class for them
+  (`persistence.requireEncryption`). Model caches can use plain `longhorn`.
 
 For `eso.enabled=false` (dev / CI) the chart writes in-cluster fallback Secrets instead —
 never use that in a real environment.

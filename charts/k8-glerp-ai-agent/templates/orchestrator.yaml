@@ -1,0 +1,164 @@
+{{- /*
+  glerp-ai-orchestrator: the one front door for every GLerp site and AI feature (agent chat,
+  voice notes). Image from the green-llama/glerp-ai-orchestrator repo. This replaces that
+  repo's deploy/*.yaml (kubectl-applied before 2.1.0); the resource names are unchanged, so
+  its in-cluster and external (/glerp) addresses stay the same.
+
+  orchestrator.enabled wires the shared orchestrator key and DB secrets (externalsecrets.yaml,
+  vault-seed.yaml); orchestrator.deploy additionally runs the pods.
+*/}}
+{{- if and .Values.orchestrator.enabled .Values.orchestrator.deploy }}
+{{- $o := .Values.orchestrator }}
+{{- $api := dict "ctx" . "component" "api" }}
+{{- $host := include "agent.host" . }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: glerp-ai-orchestrator
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "agent.labels" . | nindent 4 }}
+    app.kubernetes.io/name: glerp-ai-orchestrator
+    app.kubernetes.io/part-of: glerp-ai-agent
+spec:
+  replicas: {{ $o.replicas }}
+  revisionHistoryLimit: {{ .Values.revisionHistoryLimit }}
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: glerp-ai-orchestrator
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: glerp-ai-orchestrator
+        app.kubernetes.io/part-of: glerp-ai-agent
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: orchestrator
+          image: "{{ $o.image.repository }}:{{ $o.image.tag }}"
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8080
+          env:
+            - name: ORCH_APP_VERSION
+              value: {{ $o.image.tag | quote }}
+            - name: ORCH_ENGINE_BASE_URL
+              value: {{ printf "http://%s.%s.svc:80" (include "agent.componentName" $api) .Release.Namespace | quote }}
+            - name: ORCH_ENGINE_TIMEOUT_SECONDS
+              value: "180"
+            - name: ORCH_ENGINE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: ORCH_ENGINE_KEY
+            - name: ORCH_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.existingSecret }}
+                  key: JWT_HS256_SECRET
+            - name: ORCH_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: orchestrator-postgres
+                  key: ORCH_DATABASE_URL
+            {{- $asrCpu := printf "http://%s:80" (include "agent.componentName" (dict "ctx" . "component" "asr")) }}
+            {{- if (.Values.asr.gpu | default dict).enabled }}
+            # GPU first, CPU if the GPU deployment is down or failing (asr.yaml).
+            - name: ORCH_ASR_URL
+              value: {{ printf "http://%s:80" (include "agent.componentName" (dict "ctx" . "component" "asr-gpu")) | quote }}
+            - name: ORCH_ASR_FALLBACK_URL
+              value: {{ $asrCpu | quote }}
+            {{- else }}
+            - name: ORCH_ASR_URL
+              value: {{ $asrCpu | quote }}
+            {{- end }}
+            - name: ORCH_VOICE_ENABLED
+              value: {{ and .Values.asr.enabled $o.voiceEnabled | quote }}
+            {{- range $k, $v := $o.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          resources:
+            {{- toYaml $o.resources | nindent 12 }}
+          readinessProbe:
+            httpGet: { path: /orchestrator/healthz, port: 8080 }
+            initialDelaySeconds: 2
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /orchestrator/healthz, port: 8080 }
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          securityContext:
+            runAsUser: 1000
+            runAsNonRoot: true
+            allowPrivilegeEscalation: false
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        # Voice jobs hold the audio here only while it's transcribed.
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ $o.scratchSizeLimit }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: glerp-ai-orchestrator
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "agent.labels" . | nindent 4 }}
+    app.kubernetes.io/name: glerp-ai-orchestrator
+    app.kubernetes.io/part-of: glerp-ai-agent
+spec:
+  selector:
+    app.kubernetes.io/name: glerp-ai-orchestrator
+  ports:
+    - port: 80
+      targetPort: 8080
+{{- if .Values.ingress.enabled }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: glerp-orchestrator-strip-prefix
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "agent.labels" . | nindent 4 }}
+    app.kubernetes.io/name: glerp-ai-orchestrator
+spec:
+  stripPrefix:
+    prefixes:
+      - {{ $o.pathPrefix }}
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: glerp-ai-orchestrator-route
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    kubernetes.io/ingress.class: traefik
+    external-dns.alpha.kubernetes.io/hostname: {{ $host }}
+    external-dns.alpha.kubernetes.io/target: {{ .Values.ingress.externalDnsTarget }}
+  labels:
+    {{- include "agent.labels" . | nindent 4 }}
+    app.kubernetes.io/name: glerp-ai-orchestrator
+spec:
+  entryPoints:
+    - websecure
+  tls:
+    secretName: {{ .Values.ingress.tlsSecretName }}
+  routes:
+    - match: (Host(`{{ $host }}`)) && PathPrefix(`{{ $o.pathPrefix }}`)
+      kind: Rule
+      services:
+        - name: glerp-ai-orchestrator
+          port: 80
+      middlewares:
+        - name: glerp-orchestrator-strip-prefix
+{{- end }}
+{{- end }}

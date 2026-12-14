@@ -138,3 +138,16 @@ podAntiAffinity:
 {{- define "agent.host" -}}
 {{- printf "%s.%s" .Release.Namespace .Values.ingress.domain }}
 {{- end }}
+
+{{/*
+Fail rendering unless a client-data volume is on an encrypted (Longhorn LUKS) class.
+Usage: {{ include "agent.requireEncryptedClass" (dict "ctx" $ "component" "postgres" "class" .Values.postgres.storageClassName) }}
+*/}}
+{{- define "agent.requireEncryptedClass" -}}
+{{- $p := .ctx.Values.persistence | default dict -}}
+{{- if $p.requireEncryption -}}
+{{- if not (hasPrefix ($p.encryptedClassPrefix | default "longhorn-crypto") (.class | default "")) -}}
+{{- fail (printf "%s.storageClassName %q is not an encrypted class (must start with %q). Client data must be encrypted at rest; set persistence.requireEncryption=false only for a throwaway dev install." .component (.class | default "") ($p.encryptedClassPrefix | default "longhorn-crypto")) -}}
+{{- end -}}
+{{- end -}}
+{{- end }}

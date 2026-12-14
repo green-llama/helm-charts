@@ -1,0 +1,127 @@
+{{- /*
+  Speech-to-text (services/asr-api; docs/VOICE_NOTES_PLAN.md). Whisper large-v3-turbo via
+  faster-whisper, model baked into the image (no PVC: a volume mounted over baked weights
+  shadows them). Phase 1 runs on CPU; phase 2 sets asr.device=cuda (plus a GPU request and
+  nodeSelector) once the GPU has room. Called only by glerp-ai-orchestrator's voice jobs.
+*/}}
+{{- if .Values.asr.enabled }}
+{{- /* Variants: the CPU deployment ("asr") and, with asr.gpu.enabled, a GPU one ("asr-gpu")
+  from the same image. The orchestrator uses the GPU one first and the CPU one as fallback
+  (ORCH_ASR_URL / ORCH_ASR_FALLBACK_URL, set in orchestrator.yaml). Turning asr.gpu off
+  sends everything back to the CPU deployment. */}}
+{{- $root := . }}
+{{- $variants := list (dict "component" "asr" "c" .Values.asr "gpu" false) }}
+{{- if (.Values.asr.gpu | default dict).enabled }}
+{{- $variants = append $variants (dict "component" "asr-gpu" "c" (mergeOverwrite (deepCopy (omit .Values.asr "gpu")) (omit .Values.asr.gpu "enabled")) "gpu" true) }}
+{{- end }}
+{{- range $v := $variants }}
+{{- $c := $v.c }}
+{{- $ctx := dict "ctx" $root "component" $v.component }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "agent.componentName" $ctx }}
+  namespace: {{ $root.Release.Namespace }}
+  labels:
+    {{- include "agent.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $v.component }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: {{ $root.Values.revisionHistoryLimit }}
+  strategy:
+    type: Recreate          # one transcription at a time; on the GPU, frees the slot first
+  selector:
+    matchLabels:
+      {{- include "agent.componentSelectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "agent.componentSelectorLabels" $ctx | nindent 8 }}
+    spec:
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $c.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: asr-api
+          image: {{ $c.image }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+          env:
+            - name: ASR_DEVICE
+              value: {{ $c.device | quote }}
+            - name: ASR_COMPUTE_TYPE
+              value: {{ $c.computeType | quote }}
+            # Threads follow the container's CPU limit (nproc sees the whole node).
+            - name: ASR_CPU_THREADS
+              valueFrom:
+                resourceFieldRef:
+                  containerName: asr-api
+                  resource: limits.cpu
+            - name: ASR_MAX_DURATION_S
+              value: {{ $c.maxDurationSeconds | quote }}
+            - name: ASR_BATCH_SIZE
+              value: {{ $c.batchSize | default 0 | quote }}
+            - name: ASR_IDLE_UNLOAD_S
+              value: {{ $c.idleUnloadSeconds | default 0 | quote }}
+            - name: ASR_DIARIZATION
+              value: {{ $c.diarization | default false | quote }}
+            {{- range $k, $val := $c.env }}
+            - name: {{ $k }}
+              value: {{ $val | quote }}
+            {{- end }}
+            - name: APP_VERSION
+              value: {{ $c.image | splitList ":" | last | quote }}
+          startupProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: { path: /readyz, port: http }
+            periodSeconds: 15
+            failureThreshold: 4
+          livenessProbe:
+            # /healthz, not /readyz: a long transcription holds the worker but the server answers.
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 6
+          resources:
+            {{- toYaml $c.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: {{ $c.scratchSizeLimit }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "agent.componentName" $ctx }}
+  namespace: {{ $root.Release.Namespace }}
+  labels:
+    {{- include "agent.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $v.component }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "agent.componentSelectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+{{- end }}
+{{- end }}

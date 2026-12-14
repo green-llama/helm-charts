@@ -101,7 +101,15 @@ config:
   # Widened 2026-10-26: added the default hosted model so GLerp can set it as a shadow_model
   # (e.g. Qwen-primary + Gemini-shadow, still collecting comparisons in /admin/decisions) --
   # not just as a primary/fallback. Must match app/config.py's DEFAULT_LLM_MODEL exactly.
-  ROUTABLE_MODELS_JSON: '[{"label": "Qwen2.5-3B (local GPU)", "model": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct"}, {"label": "Gemini (hosted)", "model": "gemini/gemini-2.5-flash"}, {"label": "Gemini 3.5 Flash Lite (hosted)", "model": "gemini/gemini-3.5-flash-lite"}]'
+  ROUTABLE_MODELS_JSON: '[{"label": "Qwen2.5-3B (local GPU)", "model": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct"}, {"label": "Gemini (hosted)", "model": "gemini/gemini-2.5-flash"}, {"label": "Gemini 3.5 Flash Lite (hosted)", "model": "gemini/gemini-3.5-flash-lite"}, {"label": "Gemini 3.5 Flash (hosted)", "model": "gemini/gemini-3.5-flash"}, {"label": "Claude Sonnet 4.6 (hosted)", "model": "anthropic/claude-sonnet-4-6"}, {"label": "Gemini 3.5 Flash (Green Llama managed, Vertex)", "model": "vertex_ai/gemini-3.5-flash"}, {"label": "Gemini 3.1 Flash Lite (Green Llama managed, Vertex)", "model": "vertex_ai/gemini-3.1-flash-lite"}]'
+  # Deployment default per-call-site models (engine 2.5.0): used where a tenant's own
+  # intent_models has no entry, so a site reset by GLerp's "Use Green Llama defaults" keeps
+  # the self-hosted light model on the quick routing steps. Entries must be in
+  # ROUTABLE_CALL_SITES and ROUTABLE_MODELS_JSON or the engine drops them. /healthz reports
+  # managed_defaults_ready=true only once DEFAULT_LLM_MODEL also runs on Green Llama's own
+  # credentials (a vertex_ai/ model) -- held on gemini/ until the Vertex go-live checks
+  # (Vendor Policy §5: abuse-monitoring exception) are done.
+  DEFAULT_INTENT_MODELS_JSON: '{"supervisor": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct", "structured_query_extract": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct"}'
   # Widened 2026-10-25 (glerp-ai-orchestrator step 3, docs/ROUTE_CONTRACT.md) -- this
   # explicit chart override is the ACTUAL active value in every deployed environment
   # regardless of app/config.py's own default (same lesson as LIGHT_MODEL_TIMEOUT_SECONDS
@@ -109,7 +117,9 @@ config:
   # the real sandbox until this chart value was updated too -- /api/v1/llm/complete
   # genuinely 400'd with "call_site 'answer_documents' is not in ROUTABLE_CALL_SITES"
   # while this still read "supervisor" alone).
-  ROUTABLE_CALL_SITES: "supervisor,structured_query_extract,answer_documents,answer_structured"
+  ROUTABLE_CALL_SITES: "supervisor,structured_query_extract,answer_documents,answer_structured,voice_summary,next_workout"
+  # Record-type app prefix (engine 2.3.4): "key result" / "sprint" name "GLerp Key Result" / "GLerp Sprint".
+  DOCTYPE_NAME_PREFIXES: "GLerp"
   # Raised 2 -> 6 (2026-10-22, GLerp AI Agent peer, pass-1 finding) -- this explicit
   # override was the ACTUAL active value in every deployed environment, regardless of
   # app/config.py's own default; confirmed live that bumping only the code default to 6.0
@@ -117,6 +127,21 @@ config:
   # light_model_timeout_seconds field comment for the full "why 6, why not higher" writeup.
   LIGHT_MODEL_TIMEOUT_SECONDS: "6"
   DECISIONS_RETENTION_DAYS: "30"
+  # Conversation history (chat checkpoints): deleted after this many days without activity.
+  # A tenant may set its own RuntimeConfig.conversation_retention_days, clamped to the max.
+  CONVERSATION_RETENTION_DAYS: "30"
+  CONVERSATION_RETENTION_MAX_DAYS: "365"
+  CONVERSATION_PRUNE_INTERVAL_SECONDS: "3600"
+  # /admin/usage reports "contexts" (docs/USAGE_CONTEXTS.md): tokens x these prices (USD per
+  # million input/output, by bare model name) / USAGE_CONTEXT_USD_PER_MILLION. Unlisted models
+  # are flagged unpriced; LLM_LOCAL_MODELS count 0.
+  LLM_PRICES_JSON: '{"gemini-3.5-flash-lite": [0.3, 2.5], "gemini-2.5-flash": [0.3, 2.5], "gemini-3.5-flash": [1.5, 9.0], "claude-sonnet-4-6": [3.0, 15.0]}'
+  LLM_PRICES_AS_OF: "2026-11-15"
+  LLM_LOCAL_MODELS: "Qwen/Qwen2.5-3B-Instruct"
+  USAGE_CONTEXT_USD_PER_MILLION: "0.30"   # keep fixed: it rescales every site's history and cap
+  # "true" also returns dollar figures. Keep "false": no Green Llama cost reaches client sites
+  # (cutover to contexts finished 2026-11-16).
+  USAGE_REPORT_COST: "false"
   # Rerank limits benchmarked on the V100 (values-dev.yaml has the measurements); the
   # sandbox ran these for weeks, so they're the defaults everywhere now.
   RERANK_TIMEOUT_SECONDS: "30"
@@ -147,6 +172,23 @@ frappe:
 # comment) -- create the Vault property first, then flip this to true.
 orchestrator:
   enabled: false
+  # Also run the orchestrator pods from this chart (2.1.0+; before that they were
+  # kubectl-applied from the glerp-ai-orchestrator repo's deploy/). Needs enabled: true.
+  deploy: true
+  image:
+    repository: ghcr.io/green-llama/glerp-ai-orchestrator
+    tag: "2.7.2"
+  replicas: 2
+  pathPrefix: /glerp          # external URL: https://<namespace>.<domain>/glerp/orchestrator/...
+  voiceEnabled: true          # voice-note jobs (needs asr.enabled)
+  # Extra ORCH_* settings. ORCH_USAGE_REPORT_COST "true" would add dollars to voice/task
+  # results; keep "false" (same rule as config.USAGE_REPORT_COST).
+  env:
+    ORCH_USAGE_REPORT_COST: "false"
+  scratchSizeLimit: 2Gi
+  resources:
+    requests: { cpu: 100m, memory: 192Mi }
+    limits:   { cpu: "1",  memory: 512Mi }
 
 # ---------------------------------------------------------------------------
 # External Secrets Operator + Vault
@@ -163,7 +205,45 @@ eso:
 
 # ---------------------------------------------------------------------------
 # Bundled datastores. Set enabled:false to point at an external instance via config.
+#
+# Encryption at rest (chart 2.7.0, 2026-12-11): Postgres (conversation history, usage,
+# orchestrator capture), Redis (job queues) and Qdrant (document chunks) hold client data,
+# so they MUST be on a Longhorn LUKS (dm-crypt) StorageClass -- the same encrypted classes
+# GLerp's MariaDB uses. The chart refuses to render with any other class unless
+# persistence.requireEncryption is false. Model-weight volumes (embed/rerank/light model)
+# hold no client data and are exempt. Policy: soc2-readiness, gap G-24.
+#
+# volumeClaimName changed from data/storage to *-crypt in 2.7.0 so the encrypted volume is
+# a NEW claim and the old unencrypted one is left untouched as a backup. An existing release
+# must be migrated with scripts/migrate-encrypted-volumes.sh (a plain helm upgrade fails on
+# the immutable StatefulSet volumeClaimTemplates, which is the intended stop).
 # ---------------------------------------------------------------------------
+persistence:
+  requireEncryption: true
+  encryptedClassPrefix: longhorn-crypto
+
+# ---------------------------------------------------------------------------
+# Vertex AI (Green Llama-managed Google models, `vertex_ai/<model>`). Off by default.
+# The agent-api pods authenticate with Workload Identity Federation: a projected
+# service-account token whose audience is the cluster's WIF provider, exchanged by
+# google-auth through the credential config below. No keys, no Secret. The namespace
+# needs a roles/aiplatform.user binding on the project (development standards guide,
+# section 22). Tenants' own keys (BYOK, e.g. `gemini/<model>` with an AI Studio key)
+# keep working whether this is on or off.
+# ---------------------------------------------------------------------------
+vertex:
+  enabled: false
+  project: enterprise-vertex-ai
+  # `us` = US multi-region endpoint, processing stays in the US. Gemini 3.x is not served
+  # in us-central1/us-east4 for this project (tested 2026-12-13). "global" is refused.
+  location: us
+  # Contents of this cluster's credential config file (dev-gcp-cred-config.json or
+  # prod-gcp-cred-config.json at the repo root). Holds no secret. Its `audience` is used
+  # as the projected token's audience, and its credential_source.file must be
+  # /var/run/secrets/tokens/gcp-ksa/token.
+  credentialConfig: ""
+  tokenExpirationSeconds: 3600
+
 postgres:
   enabled: true
   image: postgres:17-alpine
@@ -171,7 +251,8 @@ postgres:
   user: agent
   # password: seeded via ESO (agent-postgres-secret / key POSTGRES_PASSWORD); or set here for eso.enabled=false
   storageSize: 10Gi
-  storageClassName: ""
+  storageClassName: longhorn-crypto-mariadb-rwo   # LUKS, ext4, 2 replicas (generic despite the name)
+  volumeClaimName: data-crypt
   resources:
     requests: { cpu: 250m, memory: 512Mi }
     limits:   { cpu: "1",  memory: 1Gi }
@@ -180,13 +261,15 @@ redis:
   enabled: true
   image: redis:7-alpine
   storageSize: 1Gi
-  storageClassName: ""
+  storageClassName: longhorn-crypto-mariadb-rwo
+  volumeClaimName: data-crypt
 
 qdrant:
   enabled: true
   image: qdrant/qdrant:v1.15.4
   storageSize: 20Gi
-  storageClassName: ""
+  storageClassName: longhorn-crypto-mariadb-rwo
+  volumeClaimName: storage-crypt
   apiKeySecret: ""      # optional Secret name with key QDRANT_API_KEY
   resources:
     requests: { cpu: 500m, memory: 1Gi }
@@ -223,9 +306,14 @@ embed:
 # TEI's -- this is a different image built from services/rerank-api/Dockerfile.
 rerank:
   enabled: true
-  image: ghcr.io/green-llama/k8-glerp-ai-agent-rerank:0.1.82
+  image: ghcr.io/green-llama/k8-glerp-ai-agent-rerank:2.4.0
   modelId: BAAI/bge-reranker-v2-m3
   device: cuda                                         # "cpu" only as a local-dev fallback
+  # GPU memory (2.4.0+): float16 + releaseCache take the pod from ~3.8 GB to ~1.5 GB and
+  # score 4x faster. Default since chart 2.5.0 (2026-11-18): eval suite unchanged (235/239,
+  # 32/32) and the same documents retrieved for the chat routing set. float32/false to revert.
+  dtype: float16
+  releaseCache: true
   # Must stay >= config.RERANK_BATCH_SIZE_HARD_MAX (configmap.yaml) -- see
   # templates/rerank-gpu.yaml's comment. 64 confirmed live (2026-10-14, V100): batch=64
   # completes in ~1.08s, comfortably above this project's own RETRIEVAL_TOP_K (40).
@@ -273,6 +361,37 @@ vllmLight:
     # gpu-memory-utilization value in the Dockerfile.
     requests: { cpu: 500m, memory: 10Gi }
     limits:   { cpu: "2",  memory: 12Gi, nvidia.com/gpu: 1 }
+
+# Speech-to-text for voice notes (services/asr-api; docs/VOICE_NOTES_PLAN.md). Whisper
+# large-v3-turbo, model baked into the image. Phase 1: CPU. Phase 2: device cuda + a GPU
+# request + the GPU nodeSelector, once the V100 has room (plan §6).
+asr:
+  enabled: true
+  image: ghcr.io/green-llama/k8-glerp-ai-agent-asr:2.3.1
+  device: cpu
+  computeType: int8           # int8_float16 or float16 on the GPU
+  maxDurationSeconds: 7200
+  scratchSizeLimit: 2Gi
+  nodeSelector: {}
+  resources:
+    # A 5-minute note takes ~5-7 min on 8 CPUs; the model needs ~2-3 GiB of RAM.
+    requests: { cpu: "2", memory: 3Gi }
+    limits:   { cpu: "8", memory: 6Gi }
+  # GPU deployment (asr-gpu) beside the CPU one, same image (2.2.0+). The orchestrator tries
+  # it first and falls back to CPU. Keys here override the ones above. Measured on the V100:
+  # see docs/VOICE_NOTES_PLAN.md. Off: everything runs on the CPU deployment.
+  gpu:
+    enabled: true              # off: all transcription on the CPU deployment
+    device: cuda
+    computeType: int8_float16
+    batchSize: 4               # 8 peaked at 2.6 GB vs 2.0 GB, no faster on 30 min (2026-11-18)
+    idleUnloadSeconds: 900     # free its GPU memory after 15 idle minutes; reload takes seconds
+    diarization: true          # speaker labels on request (?diarize=true); CPU deployment never
+    env: {}                    # extra ASR_* settings, e.g. ASR_DIARIZATION_EMBEDDING_BATCH: "4"
+    nodeSelector: { nvidia.com/gpu.present: "true" }
+    resources:
+      requests: { cpu: "1", memory: 3Gi }
+      limits:   { cpu: "4", memory: 6Gi, nvidia.com/gpu: 1 }
 
 # ---------------------------------------------------------------------------
 # Traefik IngressRoute

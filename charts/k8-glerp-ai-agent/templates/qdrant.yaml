@@ -1,4 +1,5 @@
 {{- if .Values.qdrant.enabled }}
+{{- include "agent.requireEncryptedClass" (dict "ctx" $ "component" "qdrant" "class" .Values.qdrant.storageClassName) }}
 {{- $q := dict "ctx" . "component" "qdrant" -}}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -40,7 +41,7 @@ spec:
                   key: QDRANT_API_KEY
           {{- end }}
           volumeMounts:
-            - name: storage
+            - name: {{ .Values.qdrant.volumeClaimName | default "storage" }}
               mountPath: /qdrant/storage
           readinessProbe:
             httpGet: { path: /readyz, port: http }
@@ -58,7 +59,7 @@ spec:
             {{- toYaml .Values.qdrant.resources | nindent 12 }}
   volumeClaimTemplates:
     - metadata:
-        name: storage
+        name: {{ .Values.qdrant.volumeClaimName | default "storage" }}
       spec:
         accessModes: ["ReadWriteOnce"]
         {{- if .Values.qdrant.storageClassName }}

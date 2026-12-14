@@ -1,4 +1,5 @@
 {{- if .Values.postgres.enabled }}
+{{- include "agent.requireEncryptedClass" (dict "ctx" $ "component" "postgres" "class" .Values.postgres.storageClassName) }}
 {{- $pg := dict "ctx" . "component" "postgres" -}}
 apiVersion: apps/v1
 kind: StatefulSet
@@ -42,7 +43,7 @@ spec:
             - name: PGDATA
               value: /var/lib/postgresql/data/pgdata
           volumeMounts:
-            - name: data
+            - name: {{ .Values.postgres.volumeClaimName | default "data" }}
               mountPath: /var/lib/postgresql/data
           readinessProbe:
             exec:
@@ -55,7 +56,7 @@ spec:
             {{- toYaml .Values.postgres.resources | nindent 12 }}
   volumeClaimTemplates:
     - metadata:
-        name: data
+        name: {{ .Values.postgres.volumeClaimName | default "data" }}
       spec:
         accessModes: ["ReadWriteOnce"]
         {{- if .Values.postgres.storageClassName }}

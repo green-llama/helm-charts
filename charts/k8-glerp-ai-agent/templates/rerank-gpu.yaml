@@ -75,6 +75,10 @@ spec:
               value: {{ $c.device | default "cuda" | quote }}
             - name: HF_HOME
               value: /data
+            - name: DTYPE
+              value: {{ $c.dtype | default "float32" | quote }}
+            - name: RELEASE_CACHE
+              value: {{ $c.releaseCache | default false | quote }}
             {{- with $c.maxClientBatchSize }}
             # Must stay >= agent-api's RERANK_BATCH_SIZE_HARD_MAX (configmap.yaml) -- that
             # value is agent-api's belief about this server's own ceiling; if this drifts
