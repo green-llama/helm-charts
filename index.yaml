@@ -1090,6 +1090,31 @@ entries:
   k8-glerp-ai-agent:
   - apiVersion: v2
     appVersion: 2.3.0
+    created: "2026-12-14T04:34:36.150277033Z"
+    description: GLerp AI Agent — agentic RAG engine (LangGraph + Qdrant + self-hosted
+      embeddings) with an MCP + REST interface
+    digest: 059386dc149fedbf5b7624429b1366ea45bbc6082a57fbdfd996f1e2d24a962b
+    home: https://github.com/green-llama/k8-glerp-ai-agent
+    icon: https://raw.githubusercontent.com/green-llama/helm-charts/main/icons/k8-glerp-ai-agent.svg
+    keywords:
+    - glerp
+    - erpnext
+    - ai
+    - agent
+    - rag
+    - mcp
+    - qdrant
+    maintainers:
+    - name: green-llama
+    name: k8-glerp-ai-agent
+    sources:
+    - https://github.com/green-llama/k8-glerp-ai-agent
+    type: application
+    urls:
+    - https://github.com/green-llama/helm-charts/releases/download/k8-glerp-ai-agent-2.9.2/k8-glerp-ai-agent-2.9.2.tgz
+    version: 2.9.2
+  - apiVersion: v2
+    appVersion: 2.3.0
     created: "2026-12-14T04:00:51.334951689Z"
     description: GLerp AI Agent — agentic RAG engine (LangGraph + Qdrant + self-hosted
       embeddings) with an MCP + REST interface
@@ -1384,4 +1409,4 @@ entries:
     urls:
     - https://github.com/green-llama/helm-charts/releases/download/k8-glerp-ai-intake-0.4.7/k8-glerp-ai-intake-0.4.7.tgz
     version: 0.4.7
-generated: "2026-12-14T04:00:51.334999529Z"
+generated: "2026-12-14T04:34:36.150337986Z"
