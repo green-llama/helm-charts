@@ -69,7 +69,9 @@ config:
   EMBED_MODEL_ID: "BAAI/bge-m3"
   EMBED_DIM: "1024"
   RERANK_MODEL_ID: "BAAI/bge-reranker-v2-m3"
-  DEFAULT_LLM_MODEL: "gemini/gemini-3.5-flash-lite"
+  # Green Llama-managed default (2026-12-13, owner): Vertex AI via WIF, no key. Requires
+  # vertex.enabled. A site's own llm_model (e.g. gemini/* with its AI Studio key) still wins.
+  DEFAULT_LLM_MODEL: "vertex_ai/gemini-3.5-flash-lite"
   FALLBACK_LLM_MODEL: "anthropic/claude-sonnet-4-6"
   LITELLM_BASE_URL: ""      # "" => in-process LiteLLM SDK
   # Per-attempt LLM call timeout (combined with LiteLLM's own num_retries=2, ~3x this value
@@ -101,15 +103,14 @@ config:
   # Widened 2026-10-26: added the default hosted model so GLerp can set it as a shadow_model
   # (e.g. Qwen-primary + Gemini-shadow, still collecting comparisons in /admin/decisions) --
   # not just as a primary/fallback. Must match app/config.py's DEFAULT_LLM_MODEL exactly.
-  ROUTABLE_MODELS_JSON: '[{"label": "Qwen2.5-3B (local GPU)", "model": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct"}, {"label": "Gemini (hosted)", "model": "gemini/gemini-2.5-flash"}, {"label": "Gemini 3.5 Flash Lite (hosted)", "model": "gemini/gemini-3.5-flash-lite"}, {"label": "Gemini 3.5 Flash (hosted)", "model": "gemini/gemini-3.5-flash"}, {"label": "Claude Sonnet 4.6 (hosted)", "model": "anthropic/claude-sonnet-4-6"}, {"label": "Gemini 3.5 Flash (Green Llama managed, Vertex)", "model": "vertex_ai/gemini-3.5-flash"}, {"label": "Gemini 3.1 Flash Lite (Green Llama managed, Vertex)", "model": "vertex_ai/gemini-3.1-flash-lite"}]'
+  ROUTABLE_MODELS_JSON: '[{"label": "Qwen2.5-3B (local GPU)", "model": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct"}, {"label": "Gemini (hosted)", "model": "gemini/gemini-2.5-flash"}, {"label": "Gemini 3.5 Flash Lite (hosted)", "model": "gemini/gemini-3.5-flash-lite"}, {"label": "Gemini 3.5 Flash (hosted)", "model": "gemini/gemini-3.5-flash"}, {"label": "Claude Sonnet 4.6 (hosted)", "model": "anthropic/claude-sonnet-4-6"}, {"label": "Gemini 3.5 Flash Lite (Green Llama managed, Vertex)", "model": "vertex_ai/gemini-3.5-flash-lite"}, {"label": "Gemini 3.5 Flash (Green Llama managed, Vertex)", "model": "vertex_ai/gemini-3.5-flash"}, {"label": "Gemini 3.1 Flash Lite (Green Llama managed, Vertex)", "model": "vertex_ai/gemini-3.1-flash-lite"}]'
   # Deployment default per-call-site models (engine 2.5.0): used where a tenant's own
   # intent_models has no entry, so a site reset by GLerp's "Use Green Llama defaults" keeps
   # the self-hosted light model on the quick routing steps. Entries must be in
   # ROUTABLE_CALL_SITES and ROUTABLE_MODELS_JSON or the engine drops them. /healthz reports
-  # managed_defaults_ready=true only once DEFAULT_LLM_MODEL also runs on Green Llama's own
-  # credentials (a vertex_ai/ model) -- held on gemini/ until the Vertex go-live checks
-  # (Vendor Policy §5: abuse-monitoring exception) are done.
-  DEFAULT_INTENT_MODELS_JSON: '{"supervisor": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct", "structured_query_extract": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct"}'
+  # managed_defaults_ready=true only when DEFAULT_LLM_MODEL also runs on Green Llama's own
+  # credentials (a vertex_ai/ model, as above).
+  DEFAULT_INTENT_MODELS_JSON: '{"supervisor": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct", "structured_query_extract": "hosted_vllm/Qwen/Qwen2.5-3B-Instruct", "strategy_capture": "vertex_ai/gemini-3.5-flash", "strategy_meeting": "vertex_ai/gemini-3.5-flash"}'
   # Widened 2026-10-25 (glerp-ai-orchestrator step 3, docs/ROUTE_CONTRACT.md) -- this
   # explicit chart override is the ACTUAL active value in every deployed environment
   # regardless of app/config.py's own default (same lesson as LIGHT_MODEL_TIMEOUT_SECONDS
@@ -117,7 +118,7 @@ config:
   # the real sandbox until this chart value was updated too -- /api/v1/llm/complete
   # genuinely 400'd with "call_site 'answer_documents' is not in ROUTABLE_CALL_SITES"
   # while this still read "supervisor" alone).
-  ROUTABLE_CALL_SITES: "supervisor,structured_query_extract,answer_documents,answer_structured,voice_summary,next_workout"
+  ROUTABLE_CALL_SITES: "supervisor,structured_query_extract,answer_documents,answer_structured,voice_summary,next_workout,strategy_capture,strategy_meeting"
   # Record-type app prefix (engine 2.3.4): "key result" / "sprint" name "GLerp Key Result" / "GLerp Sprint".
   DOCTYPE_NAME_PREFIXES: "GLerp"
   # Raised 2 -> 6 (2026-10-22, GLerp AI Agent peer, pass-1 finding) -- this explicit

@@ -7,8 +7,8 @@ Deploys the **GLerp AI Agent** agentic RAG engine: `agent-api` (FastAPI + MCP + 
 this cluster's V100, see `templates/rerank-gpu.yaml`).
 
 Source of truth: <https://github.com/green-llama/k8-glerp-ai-agent> — this chart directory is
-synced into `green-llama/helm-charts` by that repo's `chart-publish.yml` on a `Chart.yaml`
-version bump. Edit it there, not here.
+copied by hand into `green-llama/helm-charts` (`charts/k8-glerp-ai-agent`, `values-dev.yaml`
+excluded) after a `Chart.yaml` version bump. Edit it there, not here.
 
 ## Prerequisites
 
