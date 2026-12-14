@@ -3,6 +3,37 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## GLerp AI apps: glerp_ai_core v2.4.0, glerp_ai_agent v2.7.0, glerp_ai_intake v2.4.0
+
+- These three ship together: the agent and intake AI Models rows need core >= 2.4.0.
+- core v2.4.0: new AI Models page. Also fixes the Frappe 16.60 sidebar; patch
+  `v2_4.sidebar_to_16_60` runs on migrate.
+- agent v2.7.0 (includes v2.6.0, below): model settings are staff-only, with a "Use Green Llama
+  defaults" button and AI Models rows.
+- intake v2.4.0: model settings are staff-only, with AI Models rows.
+- installApps is unchanged (core and intake in, agent out). No new required_apps. AI engine 2.5.0
+  is already live.
+
+## glerp_ai_agent v2.6.0 (shipped as part of v2.7.0)
+
+- Model fallback is off by default: patch `model_fallback_off` turns it off once on every
+  site and re-syncs the AI engine. An admin can switch it back on per site.
+- New setting: Conversation history retention (days) in GLerp AI Agent Settings → Advanced
+  (0 = the engine default of 30; maximum 365). Needs AI engine ≥ 2.4.0 (live since 2026-12-13).
+- Run migrate (the upgrade job does) so the patch runs.
+
+## glerp_geo v0.1.0 shipped (not installed by default)
+
+- Image: adds glerp_geo v0.1.0 (requires erpnext, insights and glerp_project_management; Frappe
+  >= 16.60). NOT in installApps: install it per site once that site's geo pods are set up
+  (`bench --site <site> install-app glerp_geo`, then migrate).
+
+## glerp_project_management v0.1.3
+
+- Shipped Insights charts include the current period (Agile, Strategy, Strategy Metrics). Migrate
+  re-imports the workbooks. Still not in installApps.
+- Lower-is-better key results no longer show 0% on the strategy roll-up; API docstrings for MCP use.
+
 ## glerp_fitness v0.16.6
 
 - Away clients: Personal Training Settings > Client Lists > Away After (Days), default 60 (patch
