@@ -3,6 +3,12 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## glerp_ai_intake v2.4.1
+
+- Fix: auto-created Suppliers and Customers no longer fail under ERPNext 16.55's group-type
+  check, so incoming Purchase Invoices, Supplier Quotations and Customer POs get their party.
+- AI Models and Test Connection show managed Gemini; help text updated. No patches.
+
 ## GLerp AI apps: glerp_ai_core v2.4.0, glerp_ai_agent v2.7.0, glerp_ai_intake v2.4.0
 
 - These three ship together: the agent and intake AI Models rows need core >= 2.4.0.
