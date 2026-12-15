@@ -3,7 +3,7 @@
 
 image:
   repository: ghcr.io/green-llama/k8-glerp-ai-intake
-  tag: "2.4.1"
+  tag: "2.4.3"
   pullPolicy: Always
 
 imagePullSecrets:
@@ -40,6 +40,8 @@ config:
   VLLM_BASE_URL: "http://vllm-service.glerp-ai-intake.svc.cluster.local/v1"
   VLLM_MODEL: "deepseek-ai/DeepSeek-V3"
   REDIS_URL: ""  # auto-computed from .Release.Namespace; override explicitly if needed
+  # Largest document accepted (MB, decoded); bigger uploads get HTTP 413.
+  MAX_UPLOAD_MB: "20"
   OCR_CONFIDENCE_THRESHOLD: "0.95"   # review threshold for locally extracted text (no OCR service)
   TEMP_STORAGE_PATH: "/tmp/intake-docs"
   CONTEXT_PROVIDER_AP: "gemini"
@@ -104,6 +106,12 @@ redis:
   volumeClaimName: intake-redis-data-crypt
   # Rewrite the append-only log once it passes this size (Redis default 64mb).
   aofRewriteMinSize: 8mb
+  # Queued documents sit in Redis memory (base64, ~1.33x) until a worker picks them up. With
+  # 20 MB uploads (config.MAX_UPLOAD_MB) this holds ~10 at once; beyond it new jobs get 503.
+  maxmemory: 384mb
+  resources:
+    requests: { cpu: 50m, memory: 128Mi }
+    limits:   { cpu: 500m, memory: 512Mi }
 
 # -- Document reading: there is no OCR pod. Gemini reads PDFs and images directly; Word,
 # email and PDF text layers are read in-process. The PaddleOCR/docTR pod was retired in

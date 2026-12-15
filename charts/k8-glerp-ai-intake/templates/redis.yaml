@@ -48,19 +48,19 @@ spec:
           # The append-only log is rewritten once it passes aofRewriteMinSize, so deleted
           # documents don't linger in it (Gap G-27: the 64 MB default kept 552 documents).
           command: ["redis-server", "--appendonly", "yes", "--dir", "/data",
-                    "--auto-aof-rewrite-min-size", {{ .Values.redis.aofRewriteMinSize | quote }}]
+                    "--auto-aof-rewrite-min-size", {{ .Values.redis.aofRewriteMinSize | quote }},
+                    # At maxmemory Redis refuses new jobs (the API answers 503 "busy") instead
+                    # of being OOM-killed and losing the queue. Leave room under the pod limit
+                    # for the log-rewrite fork.
+                    "--maxmemory", {{ .Values.redis.maxmemory | quote }},
+                    "--maxmemory-policy", "noeviction"]
           ports:
             - containerPort: 6379
           volumeMounts:
             - name: data
               mountPath: /data
           resources:
-            requests:
-              cpu: 50m
-              memory: 64Mi
-            limits:
-              cpu: 200m
-              memory: 128Mi
+            {{- toYaml .Values.redis.resources | nindent 12 }}
       volumes:
         - name: data
           persistentVolumeClaim:
