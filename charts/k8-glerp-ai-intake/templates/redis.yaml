@@ -1,8 +1,11 @@
 {{- if .Values.redis.enabled }}
+{{- if and .Values.redis.requireEncryption (not (hasPrefix "longhorn-crypto" (.Values.redis.storageClassName | default ""))) }}
+{{- fail (printf "redis.storageClassName %q is not an encrypted class (must start with \"longhorn-crypto\"). Intake's Redis holds client documents and site keys; set redis.requireEncryption=false only for a throwaway dev install." (.Values.redis.storageClassName | default "")) }}
+{{- end }}
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: intake-redis-data
+  name: {{ .Values.redis.volumeClaimName }}
   namespace: {{ .Release.Namespace }}
   labels:
     app: intake-redis
@@ -10,6 +13,9 @@ metadata:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
 spec:
   accessModes: [ReadWriteOnce]
+  {{- with .Values.redis.storageClassName }}
+  storageClassName: {{ . }}
+  {{- end }}
   resources:
     requests:
       storage: {{ .Values.redis.storageSize }}
@@ -25,6 +31,9 @@ metadata:
     app.kubernetes.io/managed-by: {{ .Release.Service }}
 spec:
   replicas: 1
+  # One pod on a ReadWriteOnce volume: the old pod must let go before the new one starts.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: intake-redis
@@ -36,7 +45,10 @@ spec:
       containers:
         - name: redis
           image: {{ .Values.redis.image }}
-          command: ["redis-server", "--appendonly", "yes", "--dir", "/data"]
+          # The append-only log is rewritten once it passes aofRewriteMinSize, so deleted
+          # documents don't linger in it (Gap G-27: the 64 MB default kept 552 documents).
+          command: ["redis-server", "--appendonly", "yes", "--dir", "/data",
+                    "--auto-aof-rewrite-min-size", {{ .Values.redis.aofRewriteMinSize | quote }}]
           ports:
             - containerPort: 6379
           volumeMounts:
@@ -52,7 +64,7 @@ spec:
       volumes:
         - name: data
           persistentVolumeClaim:
-            claimName: intake-redis-data
+            claimName: {{ .Values.redis.volumeClaimName }}
 ---
 apiVersion: v1
 kind: Service

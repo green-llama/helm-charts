@@ -3,7 +3,7 @@
 
 image:
   repository: ghcr.io/green-llama/k8-glerp-ai-intake
-  tag: "2.4.0"
+  tag: "2.4.1"
   pullPolicy: Always
 
 imagePullSecrets:
@@ -95,6 +95,15 @@ redis:
   enabled: true
   image: redis:7-alpine
   storageSize: 1Gi
+  # Holds queued documents (until a worker picks them up, at most 2 hours), job results,
+  # site settings (including any site's own API keys) and usage counters, so it must be
+  # encrypted at rest (Gap G-27). LUKS, the class the engine uses (generic despite the name).
+  storageClassName: longhorn-crypto-mariadb-rwo
+  requireEncryption: true
+  # Chart 2.4.0 moved from the unencrypted claim intake-redis-data to this one.
+  volumeClaimName: intake-redis-data-crypt
+  # Rewrite the append-only log once it passes this size (Redis default 64mb).
+  aofRewriteMinSize: 8mb
 
 # -- Document reading: there is no OCR pod. Gemini reads PDFs and images directly; Word,
 # email and PDF text layers are read in-process. The PaddleOCR/docTR pod was retired in
