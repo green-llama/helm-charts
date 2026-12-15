@@ -1,0 +1,24 @@
+{{- if .Values.vertex.enabled }}
+{{- $cc := required "vertex.credentialConfig is required when vertex.enabled (the cluster's WIF credential config JSON)" .Values.vertex.credentialConfig | fromJson }}
+{{- if not $cc.audience }}
+{{- fail "vertex.credentialConfig has no audience; paste the whole dev-/prod-gcp-cred-config.json" }}
+{{- end }}
+{{- if ne (dig "credential_source" "file" "" $cc) "/var/run/secrets/tokens/gcp-ksa/token" }}
+{{- fail "vertex.credentialConfig credential_source.file must be /var/run/secrets/tokens/gcp-ksa/token" }}
+{{- end }}
+{{- if eq (lower .Values.vertex.location) "global" }}
+{{- fail "vertex.location=global gives no data-residency guarantee; use us (US multi-region) or a single region" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: intake-gcp-cred-config
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: glerp-ai-intake
+    app.kubernetes.io/managed-by: {{ .Release.Service }}
+    helm.sh/chart: {{ .Chart.Name }}-{{ .Chart.Version }}
+data:
+  gcp-cred-config.json: |
+    {{- .Values.vertex.credentialConfig | nindent 4 }}
+{{- end }}

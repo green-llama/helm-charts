@@ -18,6 +18,10 @@ spec:
     metadata:
       labels:
         app: intake-worker
+      {{- with (include "intake.vertexChecksum" .) }}
+      annotations:
+        {{- . | nindent 8 }}
+      {{- end }}
     spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
@@ -34,12 +38,15 @@ spec:
             - secretRef:
                 name: {{ .Values.existingSecret }}
                 optional: true
+          {{- include "intake.vertexEnv" . | nindent 10 }}
           volumeMounts:
             - name: doc-scratch
               mountPath: /tmp/intake-docs
+            {{- include "intake.vertexMounts" . | nindent 12 }}
           resources:
             {{- toYaml .Values.resources.worker | nindent 12 }}
       volumes:
         - name: doc-scratch
           emptyDir:
             sizeLimit: {{ .Values.workerScratchSizeLimit }}
+        {{- include "intake.vertexVolumes" . | nindent 8 }}

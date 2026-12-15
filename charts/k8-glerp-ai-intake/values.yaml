@@ -3,7 +3,7 @@
 
 image:
   repository: ghcr.io/green-llama/k8-glerp-ai-intake
-  tag: "2.3.0"
+  tag: "2.4.0"
   pullPolicy: Always
 
 imagePullSecrets:
@@ -52,6 +52,26 @@ config:
   CONTEXT_PROVIDER_RECRUITMENT: "gemini"
   CONTEXT_PROVIDER_BANK_STATEMENT: "gemini"
   CONTEXT_PROVIDER_ISSUE: "gemini"
+
+# ---------------------------------------------------------------------------
+# Green Llama-managed Gemini (2026-12-14, owner). Off by default. When on, a site whose
+# provider is gemini and that has no Gemini key of its own runs on Gemini in Vertex AI
+# (Green Llama's project), authenticated by Workload Identity Federation: a projected
+# service-account token exchanged by google-auth through the credential config below. No
+# keys, no Secret. A site that sends its own key keeps using it (BYOK). The namespace needs
+# a roles/aiplatform.user binding on the project (development standards guide, section 22).
+# Same project/location as the engine (k8-glerp-ai-agent vertex block).
+# ---------------------------------------------------------------------------
+vertex:
+  enabled: false
+  project: enterprise-vertex-ai
+  # `us` = US multi-region endpoint, processing stays in the US. "global" is refused.
+  location: us
+  # Contents of this cluster's credential config file (dev-/prod-gcp-cred-config.json in
+  # k8-glerp-ai-agent; the sandbox namespaces run on devl-pec-cluster -> dev). Holds no secret. Its credential_source.file must be
+  # /var/run/secrets/tokens/gcp-ksa/token.
+  credentialConfig: ""
+  tokenExpirationSeconds: 3600
 
 # -- Secret name that holds JWT_SECRET_KEY
 # With eso.enabled=true (default) this secret is created automatically via ExternalSecret from Vault.
