@@ -168,6 +168,21 @@ tenant:
     # title minio-<ns>-attachments). Needs the dfp_external_storage app (in the image) + the
     # <ns>-minio-creds secret; skipped automatically if either is missing.
     enabled: true
+  networkPolicy:
+    # SOC 2 G-2 tenant isolation (templates/tenant/networkpolicy.yaml). Ingress-only: the tenant's
+    # pods accept connections only from their own namespace, Traefik (site + MinIO route), the
+    # MinIO Operator and the MinIO scrapers. Egress is open, so outbound integrations need no rules.
+    # Anything that reaches a site from another namespace by its in-cluster address (glerp.<ns>.svc,
+    # MariaDB, Valkey, MinIO) is refused: use the public URL through Traefik instead.
+    enabled: true
+    traefikNamespace: ""                  # empty -> tenant.ingressRoute.traefikNamespace
+    minioOperatorNamespace: minio-operator
+    monitoringNamespaces:                 # scrape MinIO metrics (:9000) only
+      - cattle-monitoring-system
+      - glerp-monitoring
+    # Site-specific exceptions: NetworkPolicy ingress rules applied to all of the tenant's pods,
+    # e.g. [{from: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: x}}}], ports: [{port: 8080}]}]
+    extraIngress: []
   zapScanLabel:
     enabled: false                # glerp.io/private-registry — ONLY the one ZAP-scanned
                                   # site per cluster (backuptest in dev, greenllama in prod)
@@ -230,7 +245,7 @@ image:
   pullPolicy: Always
   repository: ghcr.io/green-llama/glerp-image
   # tag is managed automatically by glerp-image/.github/workflows/build.yml. Do not hand-edit.
-  tag: 1.0.93
+  tag: 1.0.94
 imagePullSecrets:
   - name: ghcr-cred
 ingress:

@@ -3,6 +3,16 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## Tenant network isolation (SOC 2 G-2)
+
+- New `tenant/networkpolicy.yaml`, on by default (`tenant.networkPolicy.enabled`): ingress-only
+  NetworkPolicies so a tenant's pods accept connections only from their own namespace, Traefik
+  (site and MinIO route), the MinIO Operator and the MinIO scrapers. Cross-tenant access to
+  MariaDB, Valkey, MinIO, nginx and gunicorn is refused; outgoing traffic is unchanged.
+- Same rules as the hand-applied pilot proven on backuptest, glfam and greenllama; after
+  upgrading those three, delete the old set: `kubectl -n <ns> delete networkpolicy -l soc2/g2=pilot`.
+- Exceptions per site via `tenant.networkPolicy.extraIngress`. No app or image change.
+
 ## glerp_ai_intake v2.4.1
 
 - Fix: auto-created Suppliers and Customers no longer fail under ERPNext 16.55's group-type

@@ -1,0 +1,146 @@
+{{- /*
+Tenant ingress isolation (SOC 2 G-2). Ingress-only: a tenant's pods accept connections from their
+own namespace, from Traefik (the site and the MinIO IngressRoute), from the MinIO Operator and from
+the MinIO metrics scrapers — nothing else. Egress is not restricted, so outbound integrations
+(SMTP/IMAP, AI services, Vault/KES, PostGIS, external APIs) need no rules.
+
+Proven by hand on dev backuptest/glfam and prod greenllama (2026-12-18) before templating; see
+soc2-readiness network-policy-draft/03-dev-pilot.yaml. Names differ from that hand-applied set
+(g2-*, label soc2/g2=pilot), so a Helm upgrade never collides with it; delete the g2-* objects after
+the release that adds these is installed. Policies are additive, so overlap is harmless.
+*/ -}}
+{{- /* Fail secure: render unless explicitly disabled. An upgrade with --reuse-values carries the old
+values without this block, and the policies must not silently disappear. */ -}}
+{{- $np := .Values.tenant.networkPolicy | default dict -}}
+{{- if and .Values.tenant.enabled (ne (toString (get $np "enabled")) "false") }}
+{{- $monNs := $np.monitoringNamespaces | default (list "cattle-monitoring-system" "glerp-monitoring") -}}
+{{- $traefikNs := $np.traefikNamespace | default .Values.tenant.ingressRoute.traefikNamespace | default "traefik-system" -}}
+{{- $nginxPort := .Values.nginx.service.port | default 8080 -}}
+{{- $minio := and .Values.tenant.minio .Values.tenant.minio.enabled -}}
+{{- $kes := and $minio (.Values.tenant.minio.kes | default dict).enabled -}}
+# 1. Default-deny ingress for every pod in the tenant namespace (egress untouched)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glerp-tenant-default-deny-ingress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "erpnext.labels" . | nindent 4 }}
+    glerp.io/policy: tenant-isolation
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+---
+# 2. Any pod in this namespace may reach any other pod in it (app <-> MariaDB/Valkey/MinIO/KES)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glerp-tenant-allow-same-namespace
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "erpnext.labels" . | nindent 4 }}
+    glerp.io/policy: tenant-isolation
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector: {}
+---
+# 3. Traefik -> nginx (the site). The only way outside traffic reaches the app.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glerp-tenant-allow-traefik-to-nginx
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "erpnext.labels" . | nindent 4 }}
+    glerp.io/policy: tenant-isolation
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "erpnext.name" . }}-nginx
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $traefikNs }}
+      ports:
+        - protocol: TCP
+          port: {{ $nginxPort }}
+{{- if $minio }}
+---
+# 4. Traefik (MinIO IngressRoute), the MinIO Operator and the MinIO scrapers -> MinIO :9000
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glerp-tenant-allow-to-minio
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "erpnext.labels" . | nindent 4 }}
+    glerp.io/policy: tenant-isolation
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: v1.min.io/tenant, operator: Exists}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: In
+                values:
+                  - {{ $traefikNs }}
+                  - {{ $np.minioOperatorNamespace | default "minio-operator" }}
+                  {{- range $monNs }}
+                  - {{ . }}
+                  {{- end }}
+      ports:
+        - protocol: TCP
+          port: 9000
+{{- end }}
+{{- if $kes }}
+---
+# 5. MinIO Operator -> KES :7373
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glerp-tenant-allow-operator-to-kes
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "erpnext.labels" . | nindent 4 }}
+    glerp.io/policy: tenant-isolation
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: v1.min.io/kes, operator: Exists}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $np.minioOperatorNamespace | default "minio-operator" }}
+      ports:
+        - protocol: TCP
+          port: 7373
+{{- end }}
+{{- with $np.extraIngress }}
+---
+# 6. Site-specific extra ingress rules (tenant.networkPolicy.extraIngress), applied to all pods
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glerp-tenant-allow-extra
+  namespace: {{ $.Release.Namespace }}
+  labels:
+    {{- include "erpnext.labels" $ | nindent 4 }}
+    glerp.io/policy: tenant-isolation
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    {{- toYaml . | nindent 4 }}
+{{- end }}
+{{- end }}

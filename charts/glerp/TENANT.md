@@ -19,11 +19,34 @@ Gated by `tenant.enabled` and per-object sub-toggles (all default ON except the 
 | MinIO Tenant (Vault KMS, DirectPV) | `tenant/minio-tenant.yaml` | `tenant.minio.enabled` |
 | Velero daily backup Schedule | `tenant/velero-schedule.yaml` | `tenant.velero.enabled` |
 | Uptime-probe Service (labeled for glerp-monitoring) | `tenant/monitoring-probe-service.yaml` | `tenant.monitoringProbe.enabled` |
+| NetworkPolicies: tenant ingress isolation (SOC 2 G-2) | `tenant/networkpolicy.yaml` | `tenant.networkPolicy.enabled` |
 
 **Secret seeding is automated.** The ESO `Password` generators create the mariadb-root and
 minio access/secret keys in-cluster and `PushSecret` writes them INTO Vault
 (`updatePolicy: IfNotExist` — generated once, never overwritten on re-install/upgrade). The
 ExternalSecrets then sync them back. **No more manual `openssl rand` in the vault pod.**
+
+## Tenant isolation (NetworkPolicies)
+
+`tenant.networkPolicy.enabled` (default on) adds ingress-only NetworkPolicies, labelled
+`glerp.io/policy=tenant-isolation`. A tenant's pods accept connections only from:
+
+- their own namespace (app ↔ MariaDB, Valkey, MinIO, KES);
+- Traefik (`tenant.ingressRoute.traefikNamespace`) → nginx on `nginx.service.port`, and → MinIO :9000
+  for the `minio-<ns>` route;
+- the MinIO Operator → MinIO :9000 and KES :7373;
+- the monitoring namespaces → MinIO :9000 (metrics).
+
+Outgoing traffic is not restricted. Another namespace calling a site by its in-cluster address is
+refused; integrations (GLerp AI engine, intake, other sites) use the site's public URL through
+Traefik. Add a site-specific exception with `tenant.networkPolicy.extraIngress`. Needs a
+NetworkPolicy-enforcing CNI (Calico on every Green Llama cluster). Kubelet health checks are not
+affected. Turning it off removes the policies on the next upgrade.
+
+**First upgrade of an existing tenant:** sites that carried the hand-applied SOC 2 pilot set
+(`g2-*`, label `soc2/g2=pilot`: backuptest, glfam, greenllama) get the chart's `glerp-tenant-*`
+policies alongside it; then remove the old set with
+`kubectl -n <ns> delete networkpolicy -l soc2/g2=pilot`.
 
 ## Routing & TLS (IngressRoute)
 
