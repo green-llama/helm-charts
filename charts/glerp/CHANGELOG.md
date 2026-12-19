@@ -3,6 +3,14 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## glerp_fitness v0.16.7
+
+- Clients set their own goals; exercises can have demonstration pictures and videos; Plan a
+  workout defaults to today.
+- Fixes: deleting a workout or session linked to an AI job no longer fails; goal % counts from
+  the last reading before the goal day.
+- New fields on Exercise and Goal: needs `bench migrate` (the migrate job runs it). No new patches.
+
 ## Tenant network isolation (SOC 2 G-2)
 
 - New `tenant/networkpolicy.yaml`, on by default (`tenant.networkPolicy.enabled`): ingress-only
