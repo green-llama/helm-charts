@@ -3,6 +3,12 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## glerp_fitness v0.16.8
+
+- Fix: on S3 sites (dfp_external_storage), exercise demonstration uploads were refused with "The
+  picture must be an uploaded image" because S3 file URLs are /file/<id>/<name>. Image swap only:
+  no migrate changes or patches.
+
 ## glerp_fitness v0.16.7
 
 - Clients set their own goals; exercises can have demonstration pictures and videos; Plan a
