@@ -114,13 +114,13 @@ Verified with the §5 commands. Add rows as sites are checked.
 
 | Tenant (namespace) | MinIO SSE-KMS (`kms key status` / bucket) | DB + assets on `longhorn-crypto-*` | Chart | Verified (date / by) |
 |---|---|---|---|---|
-| powerhousecd | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.80 | 2026-08-03 / |
-| pillarfinancialplanning | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.80 | 2026-08-03 / |
-| doss-designs | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.80 | 2026-08-03 / |
+| powerhousecd | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.80 | 2026-08-03 / R. Bloesser + Claude |
+| pillarfinancialplanning | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.80 | 2026-08-03 / R. Bloesser + Claude |
+| doss-designs | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.80 | 2026-08-03 / R. Bloesser + Claude |
 | backuptest | Encryption ✔ / Decryption ✔ · enabled | yes | — | |
 | belton | Encryption ✔ / Decryption ✔ · enabled | yes | — | |
-| _(fresh-install validation)_ smalltest | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.80 | 2026-08-03 / |
-| greenllama | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.81 | 2026-08-07 / |
+| _(fresh-install validation)_ smalltest | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.80 | 2026-08-03 / R. Bloesser + Claude |
+| greenllama | Encryption ✔ / Decryption ✔ · enabled | yes | 1.0.81 | 2026-08-07 / R. Bloesser + Claude |
 
 ## 7. Scope boundaries and compensating design
 

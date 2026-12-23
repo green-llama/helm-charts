@@ -3,6 +3,15 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## Every app pinned exactly (SOC 2 G-6)
+
+- The last four floating entries are pinned, with no code change from image 1.0.96:
+  dfp_external_storage → tag v1.1.3 (the newer develop commits are README-only), POS-Awesome-V15 →
+  tag 15.37.0, glerp_bigbulk_import and glerp_audience (no tags yet) → main + exact commit.
+- The CI guard now checks every apps.json entry, not only frappe/*: each must be a release tag
+  or carry a full 40-character commit.
+- A release dispatch now drops an entry's commit pin when it sets a tag.
+
 ## glerp_fitness v0.16.8
 
 - Fix: on S3 sites (dfp_external_storage), exercise demonstration uploads were refused with "The
