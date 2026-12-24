@@ -1,0 +1,109 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-storage-recording
+  namespace: {{ .Values.namespace }}
+  labels:
+    {{- include "glerp-monitoring-agent.labels" . | nindent 4 }}
+    {{- include "glerp-monitoring-agent.prometheusRuleLabels" . | nindent 4 }}
+spec:
+  groups:
+    # ── Longhorn namespace attribution ─────────────────────────────────────────
+    # Longhorn manager exports pvc_namespace directly on every volume metric —
+    # no join with kube-state-metrics needed. We just rename pvc_namespace to
+    # claimnamespace (the label name used throughout dashboards and alerts).
+    - name: glerp.storage.longhorn
+      interval: 60s
+      rules:
+        # Actual bytes written to each Longhorn volume, grouped by the namespace
+        # that owns the PVC.
+        - record: glerp:longhorn_namespace_usage_bytes
+          expr: |
+            sum by (claimnamespace) (
+              label_replace(
+                longhorn_volume_actual_size_bytes,
+                "claimnamespace", "$1", "pvc_namespace", "(.+)"
+              )
+            )
+
+        # Provisioned capacity per namespace (the requested PVC size, not actual use).
+        - record: glerp:longhorn_namespace_capacity_bytes
+          expr: |
+            sum by (claimnamespace) (
+              label_replace(
+                longhorn_volume_capacity_bytes,
+                "claimnamespace", "$1", "pvc_namespace", "(.+)"
+              )
+            )
+
+        # Cluster-wide Longhorn totals (for Fleet dashboard header stats).
+        - record: glerp:longhorn_cluster_usage_bytes
+          expr: sum(longhorn_node_storage_usage_bytes)
+
+        - record: glerp:longhorn_cluster_capacity_bytes
+          expr: sum(longhorn_node_storage_capacity_bytes)
+
+        # Schedulable Longhorn space remaining. Longhorn metric naming varies by
+        # version, so fall back gracefully: try the reservable metric, then
+        # capacity − usage − reservation, then plain capacity − usage (free).
+        - record: glerp:longhorn_cluster_reservable_bytes
+          expr: |
+            sum(longhorn_node_storage_reservable_bytes)
+            or
+            (
+              sum(longhorn_node_storage_capacity_bytes)
+              - sum(longhorn_node_storage_usage_bytes)
+              - sum(longhorn_node_storage_reservation_bytes)
+            )
+            or
+            (
+              sum(longhorn_node_storage_capacity_bytes)
+              - sum(longhorn_node_storage_usage_bytes)
+            )
+
+        # Node-level utilization ratio (0–1) for threshold alerting.
+        - record: glerp:longhorn_node_usage_ratio
+          expr: |
+            longhorn_node_storage_usage_bytes
+            / longhorn_node_storage_capacity_bytes
+
+        # Per disk, for the "GLerp Storage — Disks" dashboard. Usage is the space actually
+        # used on the disk, not what is allocated to volumes. Grouped by node and disk only,
+        # so a longhorn-manager restart doesn't start new series. The glerp: prefix sends
+        # them to VictoriaMetrics through the existing remote-write filter (90 days).
+        - record: glerp:longhorn_disk_usage_bytes
+          expr: max by (node, disk) (longhorn_disk_usage_bytes)
+
+        - record: glerp:longhorn_disk_capacity_bytes
+          expr: max by (node, disk) (longhorn_disk_capacity_bytes)
+
+        # Space allocated (scheduled) to volumes per node. Over 100 % of capacity means
+        # the node is over-allocated, which is fine while actual use stays low.
+        - record: glerp:longhorn_node_scheduled_bytes
+          expr: max by (node) (longhorn_node_storage_scheduled_bytes)
+
+    # ── PVC summary recording rules ────────────────────────────────────────────
+    - name: glerp.storage.pvc
+      interval: 60s
+      rules:
+        # Total provisioned Longhorn storage per namespace (auto-quota baseline).
+        - record: glerp:longhorn_namespace_provisioned_bytes
+          expr: |
+            sum by (namespace, storageclass) (
+              kube_persistentvolumeclaim_resource_requests_storage_bytes{
+                storageclass=~"longhorn.*|directpv.*"
+              }
+            )
+
+    # ── DirectPV per-node aggregation (for capacity-planning projections) ──────
+    # directpv_stats_bytes_used carries label `node`; the capacity CRD metric
+    # carries `node` + `drive`. The Capacity Planning dashboard needs one usage
+    # and one capacity series per node so it can deriv() the growth rate against
+    # VictoriaMetrics. These instantaneous aggregations forward to VM via glerp:.*.
+    - name: glerp.storage.directpv
+      interval: 60s
+      rules:
+        - record: glerp:directpv_node_usage_bytes
+          expr: sum by (node) (directpv_stats_bytes_used)
+        - record: glerp:directpv_node_capacity_bytes
+          expr: sum by (node) (kube_customresource_directpv_drive_total_capacity_bytes)
