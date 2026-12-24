@@ -1,6 +1,7 @@
 {{- if .Values.emailDigest.enabled }}
 {{- $times := include "glerp-monitoring.emailDigestTimes" . | fromYaml }}
 {{- $backupAge := mul .Values.emailDigest.backupMaxAgeHours 3600 }}
+{{- $lookback := add (mul (int $times.maxGapDays) 24) 1 }}
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
@@ -23,20 +24,28 @@ spec:
           for: 15m
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "No recent off-site etcd snapshot"
             description: "The newest good one is {{ `{{ $value | humanizeDuration }}` }} old. Check: kubectl get etcdsnapshotfiles"
         {{- if .Values.emailDigest.velero }}
-        # The Velero rules look only at schedules that still exist. Velero keeps reporting a
+        # Missed/NeverSucceeded look only at schedules that still exist. Velero keeps reporting a
         # deleted tenant until its last backup expires.
+        # Any backup that ended Failed or PartiallyFailed, scheduled or manual, even if a later
+        # run succeeded. The look-back is the longest gap between digests + 1h (25h for a
+        # daily digest), so every failure is still open when the next digest goes out.
+        # (Until 2.6.x this looked only at the latest run of each schedule, so a partial
+        # failure followed by a good run could clear before anyone saw it.)
         - alert: VeleroBackupFailed
           expr: |
-            min by (schedule) (velero_backup_last_status{schedule!=""}) == 0
-            and on (schedule) kube_customresource_velero_schedule_created_timestamp
+            sum by (schedule) (increase(velero_backup_failure_total[{{ $lookback }}h]))
+            + sum by (schedule) (increase(velero_backup_partial_failure_total[{{ $lookback }}h]))
+            >= 1
           for: 5m
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
-            summary: "Backup failed: {{ `{{ $labels.schedule }}` }}"
-            description: "The last run failed or was incomplete. Check: kubectl -n velero get backups.velero.io"
+            {{- include "glerp-monitoring.issueLink" $ }}
+            summary: "Backup failed or incomplete: {{ `{{ if $labels.schedule }}{{ $labels.schedule }}{{ else }}manual backup{{ end }}` }}"
+            description: "{{ `{{ $value | printf \"%.0f\" }}` }} backup(s) in the last {{ $lookback }} hours ended Failed or PartiallyFailed. Check: kubectl -n velero get backups.velero.io, then velero backup describe NAME --details"
         - alert: VeleroBackupMissed
           expr: |
             (time() - max by (schedule) (velero_backup_last_successful_timestamp{schedule!=""}) > {{ $backupAge }})
@@ -44,6 +53,7 @@ spec:
           for: 15m
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "No recent good backup: {{ `{{ $labels.schedule }}` }}"
             description: "The last complete backup is {{ `{{ $value | humanizeDuration }}` }} old. It should run daily."
         - alert: VeleroNeverSucceeded
@@ -54,6 +64,7 @@ spec:
           for: 1h
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "No good backup on record: {{ `{{ $labels.schedule }}` }}"
             description: "The schedule is over a day old and monitoring sees no complete backup for it."
         {{- end }}
@@ -63,6 +74,7 @@ spec:
           for: 15m
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "No recent good Rancher backup: {{ `{{ $labels.backup }}` }}"
             description: "The last one is {{ `{{ $value | humanizeDuration }}` }} old. Check: kubectl describe backups.resources.cattle.io {{ `{{ $labels.backup }}` }}"
         {{- end }}
@@ -80,6 +92,7 @@ spec:
           for: 1h
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "Backups can't be checked"
             description: "Monitoring sees no data for at least one backup type, so a missed backup would go unnoticed. See docs/email-digest.md."
     - name: glerp.emaildigest.workloads
@@ -91,6 +104,7 @@ spec:
           for: 15m
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "Job stuck: {{ `{{ $labels.namespace }}/{{ $labels.job_name }}` }}"
             description: "Running for over 6 hours. If it belongs to a schedule, later runs may be blocked."
         - alert: JobFailed
@@ -102,6 +116,7 @@ spec:
           for: 5m
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "Job failed: {{ `{{ $labels.namespace }}/{{ $labels.job_name }}` }}"
             description: "Check its log: kubectl -n {{ `{{ $labels.namespace }}` }} logs job/{{ `{{ $labels.job_name }}` }}"
         - alert: ScheduledJobOverdue
@@ -112,6 +127,7 @@ spec:
           for: 15m
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "Scheduled job did not start: {{ `{{ $labels.namespace }}/{{ $labels.cronjob }}` }}"
             description: "Its due run is more than 2 hours late and nothing is running."
         - alert: PodStuckStarting
@@ -119,6 +135,7 @@ spec:
           for: 2h
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "Pod can't start: {{ `{{ $labels.namespace }}/{{ $labels.pod }}` }}"
             description: "Waiting for over 2 hours, often because a volume won't mount."
         - alert: VolumeNearlyFull
@@ -129,6 +146,7 @@ spec:
           for: 1h
           labels: {severity: warning, alert_type: emaildigest}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "Volume nearly full: {{ `{{ $labels.namespace }}/{{ $labels.persistentvolumeclaim }}` }}"
             description: "{{ `{{ printf \"%.0f\" $value }}` }}% used."
     - name: glerp.emaildigest.heartbeat
@@ -138,6 +156,7 @@ spec:
           # No severity: "info" would set off Rancher's built-in InfoInhibitor alert, which copies these labels.
           labels: {alert_type: heartbeat}
           annotations:
+            {{- include "glerp-monitoring.issueLink" $ }}
             summary: "Alerting from this cluster works"
             description: "Sent once a week. No action needed. If it stops arriving, this cluster's alerts aren't reaching you."
 {{- end }}

@@ -94,14 +94,22 @@ prometheus:
       name: glerp-monitoring-scrape-configs
       key: scrape-configs.yaml
     remoteWrite:
-      - url: http://glerp-monitoring-victoriametrics.cattle-monitoring-system.svc.cluster.local:8428/api/v1/write
+      - url: http://glerp-monitoring-victoriametrics.glerp-monitoring.svc:8428/api/v1/write
         writeRelabelConfigs:
-          - sourceLabels: [job]
-            regex: "glerp-sites-basic|glerp-sites-login|internet-connectivity"
+          - sourceLabels: [__name__]
+            regex: "probe_success|glerp:.*|glerp_maintenance_.*|ALERTS|node_filesystem_(avail|size)_bytes|node_uname_info|longhorn_node_storage_(capacity|usage)_bytes|longhorn_volume_(actual_size|capacity)_bytes|minio_cluster_(capacity_usable_total|usage_total)_bytes|directpv_stats_bytes_used|kubelet_volume_stats_(capacity|used)_bytes|kube_bench_total_.*|trivy_image_vulnerabilities|zap_alerts_total"
             action: keep
 ```
 
-The `remoteWrite` block forwards probe metrics to VictoriaMetrics for 90-day retention.
+The `remoteWrite` block forwards to VictoriaMetrics, for 90-day retention, exactly the metrics that
+the dashboards read from it: uptime (`probe_success`, maintenance windows, `glerp:*` recording rules),
+disk and volume usage, and security trends. `ALERTS` keeps 90 days of alert history. Prometheus
+itself keeps everything, but only for a few days.
+
+The list names single metrics, not whole families. Before 2.7.0 it kept `longhorn.*`, which pulled in
+about 113k Longhorn client series that nothing used. **When you add a panel on the VictoriaMetrics
+datasource, add its metric here.** Otherwise the panel shows only data that has reached
+VictoriaMetrics since the filter last changed.
 Without it, SLA dashboards only show data for the last 8-10 days (Prometheus default retention).
 
 The chart also creates a `grafana_datasource: "1"` ConfigMap in `cattle-dashboards`. Rancher
@@ -109,6 +117,30 @@ Monitoring's Grafana runs a `grafana-init-sc-datasources` init container at pod 
 discovers this ConfigMap and provisions the VictoriaMetrics datasource automatically — no manual
 datasource configuration required. Ensure `grafana.sidecar.datasources.enabled: true` is set in
 your rancher-monitoring values (it is enabled by default).
+
+#### Node disk metrics
+
+The node disk alerts (`NodeFilesystemSpaceWarning`, `NodeFilesystemSpaceCritical`) need
+node-exporter's filesystem collector. On nodes where SELinux is enforcing, Rancher Monitoring's
+node-exporter cannot open `/host/proc/1/mountinfo`, so it reports no `node_filesystem_*`
+metrics and those alerts never fire. Its log shows
+`collector failed name=filesystem err="open /host/proc/1/mountinfo: permission denied"`,
+and `NodeFilesystemMetricsMissing` fires.
+
+Add this to the rancher-monitoring values (Apps → Installed Apps → rancher-monitoring →
+Edit/Upgrade → Edit YAML). The chart's other security settings stay as they are:
+
+```yaml
+prometheus-node-exporter:
+  containerSecurityContext:
+    seLinuxOptions:
+      type: spc_t
+```
+
+`spc_t` lifts SELinux confinement for node-exporter only. The pod still runs as an unprivileged
+user with a read-only root filesystem, and every host path is mounted read-only. Keep the setting
+in the chart values, not in an SELinux module installed on each node: a node rebuild drops a
+module, and the disk alerts go quiet again with no warning.
 
 ### Step 3 — Verify the base install
 
@@ -266,8 +298,11 @@ creating the Grafana service account token and enabling the dashboard link.
 
 ## Optional: Telegram and Slack Alerts
 
-In addition to email, the chart can send critical alerts to **Telegram** and/or **Slack** — useful
-for phone push notifications. Both are opt-in and can be enabled independently.
+In addition to email, the chart can send **outages** to **Telegram** and/or **Slack**, for phone push
+notifications. Both are opt-in and can be enabled independently. From 2.7.0 on only rules labelled
+`page: telegram` go there (site down, internet down, server hardware critical); other critical alerts
+go to email and Karma only. Messages are short: alert, site, cluster, start time, Karma link.
+How staff respond: [docs/alert-response.md](docs/alert-response.md).
 
 ### Telegram
 
@@ -294,7 +329,7 @@ for phone push notifications. Both are opt-in and can be enabled independently.
          name: telegram-alertmanager-secret
          key: bot_token
    ```
-6. `helm upgrade` — critical alerts will now also be sent to Telegram
+6. `helm upgrade`: outages (`page: telegram`) now also go to Telegram
 
 ### Slack
 
@@ -408,6 +443,17 @@ alerting works.
 | `GLerpSiteCertExpiringSoon` | TLS certificate expires in < 30 days | Warning |
 | `ISPConnectivityLost` | Majority of external probes fail ≥ 2 min | Critical |
 | `ExternalProbePartialFailure` | One external probe failing ≥ 10 min | Info |
+
+`GLerpSiteDown` and `ISPConnectivityLost` also go to Telegram (`page: telegram`).
+
+Other alert families, each with its own page:
+- Storage (Longhorn nodes and volumes, DirectPV, MinIO, node filesystems) and Velero backups: `templates/prometheusrule-alerts-storage.yaml`, `templates/prometheusrule-alerts-email-digest.yaml`, [docs/email-digest.md](docs/email-digest.md)
+- Server hardware over SNMPv3 (`ServerHardwareCritical` pages Telegram): [docs/idrac-snmp.md](docs/idrac-snmp.md)
+- Harvester: host down (`HarvesterHostDown` pages Telegram), VM disks and host storage, on Harvester's own monitoring: [docs/harvester.md](docs/harvester.md)
+- Alerts from logs (SSH failures, root SSH, Secret/RBAC changes by people): [docs/logging.md](docs/logging.md)
+- Dead-man switch (`HealthchecksPing` → healthchecks.io): `healthchecks.*` in values.yaml
+
+All of them, from every cluster, show in Karma: [docs/karma.md](docs/karma.md).
 
 **ISP suppression**: during an `ISPConnectivityLost` event, all `GLerpSiteDown` and
 `GLerpSiteDegraded` alerts are automatically suppressed — one ISP alert fires instead of one
