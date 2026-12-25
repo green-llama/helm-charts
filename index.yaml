@@ -1502,6 +1502,45 @@ entries:
           description: "Vector drops containers that log nothing useful (vector.excludeContainers, default pushprox-client: about half of dev's system logs) and sends one request per batch period (vector.batchSeconds, 10 s). vector.sink.generalUrl may be empty, to send only audit and sign-in logs"
       artifacthub.io/prerelease: "true"
     apiVersion: v2
+    appVersion: 1.0.0-rc.7
+    created: "2026-12-25T20:26:09.587928231Z"
+    description: 'The monitoring every GLerp cluster runs, including Harvester and
+      the Rancher management cluster: storage, node disk, Longhorn, DirectPV, backup
+      and Harvester alert rules for the cluster''s own Prometheus, the recording rules
+      the GLerp dashboards read, the cluster''s own alert delivery (email, Telegram
+      for outages, the daily email, healthchecks.io), and Vector for the cluster''s
+      logs. '
+    digest: fc5d841caa205340abc6168901a0f6b526a04238437252ddde48ff6fec2460f7
+    home: https://github.com/green-llama/k8-glerp-monitoring
+    icon: https://raw.githubusercontent.com/green-llama/helm-charts/main/icons/glerp-monitoring-agent.svg
+    keywords:
+    - monitoring
+    - alerting
+    - prometheus
+    - longhorn
+    - directpv
+    - velero
+    - harvester
+    - vector
+    - glerp
+    maintainers:
+    - email: ops@greenllama.tech
+      name: Green Llama Technologies
+    name: glerp-monitoring-agent
+    sources:
+    - https://github.com/green-llama/k8-glerp-monitoring
+    type: application
+    urls:
+    - https://github.com/green-llama/helm-charts/releases/download/glerp-monitoring-agent-1.0.0-rc.7/glerp-monitoring-agent-1.0.0-rc.7.tgz
+    version: 1.0.0-rc.7
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: added
+          description: "First release: the per-cluster rules, monitors and Vector from glerp-monitoring 2.7.0, and this cluster's own alert delivery (email by severity, Telegram for outages, the daily email and weekly check, the healthchecks.io ping), with receiver Secrets from the cluster's Vault through ESO or made by hand where there is no Vault. Every alert carries the cluster label from cluster.name, which is required. docs/upgrade-3.0.0.md"
+        - kind: added
+          description: "Vector drops containers that log nothing useful (vector.excludeContainers, default pushprox-client: about half of dev's system logs) and sends one request per batch period (vector.batchSeconds, 10 s). vector.sink.generalUrl may be empty, to send only audit and sign-in logs"
+      artifacthub.io/prerelease: "true"
+    apiVersion: v2
     appVersion: 1.0.0-rc.6
     created: "2026-12-25T19:57:56.75992452Z"
     description: 'The monitoring every GLerp cluster runs, including Harvester and
@@ -2047,4 +2086,4 @@ entries:
     urls:
     - https://github.com/green-llama/helm-charts/releases/download/k8-glerp-ai-intake-0.4.10/k8-glerp-ai-intake-0.4.10.tgz
     version: 0.4.10
-generated: "2026-12-25T19:57:56.760011385Z"
+generated: "2026-12-25T20:26:09.588037092Z"
