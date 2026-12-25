@@ -498,6 +498,83 @@ entries:
           description: "Deleting a maintenance window now expires its Alertmanager silence. The server called a path Alertmanager doesn't have (DELETE /api/v2/silences/<id>), so the silence ran to its end time"
       artifacthub.io/prerelease: "true"
     apiVersion: v2
+    appVersion: 3.0.0-rc.3
+    created: "2026-12-25T18:55:17.155876406Z"
+    dependencies:
+    - alias: blackbox-exporter
+      condition: blackbox-exporter.enabled
+      name: prometheus-blackbox-exporter
+      repository: https://prometheus-community.github.io/helm-charts
+      version: 9.4.0
+    - condition: trivy-operator.enabled
+      name: trivy-operator
+      repository: https://aquasecurity.github.io/helm-charts/
+      version: 0.35.0
+    - condition: prometheus-pushgateway.enabled
+      name: prometheus-pushgateway
+      repository: https://prometheus-community.github.io/helm-charts
+      version: 2.14.0
+    description: 'Uptime and SLA probing for GLerp sites (Blackbox Exporter), VictoriaMetrics
+      (90-day retention), the GLerp Grafana dashboards, customer storage alerts, security
+      scanning (Trivy, kube-bench, OWASP ZAP), the Maintenance Window Admin, Karma,
+      this cluster''s log stores (VictoriaLogs) with log alerts and a log search page,
+      and iDRAC hardware alerts. For dev and production. Alert rules and alert delivery
+      are in glerp-monitoring-agent. New sites are found by labelling their Service. '
+    digest: a38f584fe340d7388208d2b8c7497eb5079c2ee21a83ad1ec1031e2532a8e33b
+    home: https://github.com/green-llama/k8-glerp-monitoring
+    icon: https://raw.githubusercontent.com/green-llama/helm-charts/main/icons/glerp-monitoring.svg
+    keywords:
+    - monitoring
+    - uptime
+    - sla
+    - storage
+    - longhorn
+    - minio
+    - directpv
+    - security
+    - trivy
+    - kube-bench
+    - owasp-zap
+    - maintenance
+    - karma
+    - victorialogs
+    - logs
+    - glerp
+    - erpnext
+    maintainers:
+    - email: ops@greenllama.tech
+      name: Green Llama Technologies
+    name: glerp-monitoring
+    sources:
+    - https://github.com/green-llama/k8-glerp-monitoring
+    type: application
+    urls:
+    - https://github.com/green-llama/helm-charts/releases/download/glerp-monitoring-3.0.0-rc.3/glerp-monitoring-3.0.0-rc.3.tgz
+    version: 3.0.0-rc.3
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: changed
+          description: "Alert rules and this cluster's alert delivery (Alertmanager routes, email, Telegram for outages, the daily email, healthchecks.io) moved to glerp-monitoring-agent, which every cluster installs. Every cluster routes its own alerts and keeps its own logs: nothing is sent between dev and production. docs/upgrade-3.0.0.md"
+        - kind: changed
+          description: "Karma, the log stores (VictoriaLogs) and log alerts, and iDRAC hardware alerts work on this cluster only: Karma reads this cluster's Alertmanager, Vector on this cluster fills its stores"
+        - kind: added
+          description: "Log search page: VictoriaLogs' own search UI behind the sign-in, one hostname per store (victoriaLogs.ui.hosts). Only its page and query API (/select/) are reachable through it"
+        - kind: added
+          description: "Log intake (ingest.*), off by default, for systems with no log store of their own: log writes only, a password per sender generated into Vault, a public name"
+        - kind: changed
+          description: "Log stores sized from dev's log volume: vlogs 50Gi (90 days), vlogs-audit 20Gi (365 days)"
+        - kind: changed
+          description: "An upgrade that still sets moved or renamed values (alertmanager, emailDigest, vector, longhorn, karma.ingress, ...) stops and names them, instead of ignoring them"
+        - kind: changed
+          description: "cluster.name is required (the old default gl-dev2 is gone). It is the cluster label on every alert and the cluster of maintenance-window silences, the same in every chart on the cluster"
+        - kind: changed
+          description: "Maintenance Admin needs nothing set by hand: sign-in is the Google sign-in (X-Forwarded-User from google-mfa; a NetworkPolicy lets only Traefik reach the pod), and ESO's Grafana generator makes its Grafana token from Rancher Monitoring's grafana-admin Secret (Rancher's Grafana needs basic sign-in turned on). maintenanceAdmin.grafanaToken and auth.password are removed; auth.mode basic is a fallback with a password ESO generates into Vault"
+        - kind: changed
+          description: "Maintenance windows record who scheduled them, and their silences are limited to this cluster"
+        - kind: fixed
+          description: "Deleting a maintenance window now expires its Alertmanager silence. The server called a path Alertmanager doesn't have (DELETE /api/v2/silences/<id>), so the silence ran to its end time"
+      artifacthub.io/prerelease: "true"
+    apiVersion: v2
     appVersion: 3.0.0-rc.2
     created: "2026-12-25T04:28:13.087345067Z"
     dependencies:
@@ -1425,6 +1502,45 @@ entries:
           description: "Vector drops containers that log nothing useful (vector.excludeContainers, default pushprox-client: about half of dev's system logs) and sends one request per batch period (vector.batchSeconds, 10 s). vector.sink.generalUrl may be empty, to send only audit and sign-in logs"
       artifacthub.io/prerelease: "true"
     apiVersion: v2
+    appVersion: 1.0.0-rc.3
+    created: "2026-12-25T18:55:17.312465883Z"
+    description: 'The monitoring every GLerp cluster runs, including Harvester and
+      the Rancher management cluster: storage, node disk, Longhorn, DirectPV, backup
+      and Harvester alert rules for the cluster''s own Prometheus, the recording rules
+      the GLerp dashboards read, the cluster''s own alert delivery (email, Telegram
+      for outages, the daily email, healthchecks.io), and Vector for the cluster''s
+      logs. '
+    digest: 681bb1867aa19ea12b2fbcb7436d6f1fbb0a0d0a38c87cfe8cbbfe807b1a4b56
+    home: https://github.com/green-llama/k8-glerp-monitoring
+    icon: https://raw.githubusercontent.com/green-llama/helm-charts/main/icons/glerp-monitoring-agent.svg
+    keywords:
+    - monitoring
+    - alerting
+    - prometheus
+    - longhorn
+    - directpv
+    - velero
+    - harvester
+    - vector
+    - glerp
+    maintainers:
+    - email: ops@greenllama.tech
+      name: Green Llama Technologies
+    name: glerp-monitoring-agent
+    sources:
+    - https://github.com/green-llama/k8-glerp-monitoring
+    type: application
+    urls:
+    - https://github.com/green-llama/helm-charts/releases/download/glerp-monitoring-agent-1.0.0-rc.3/glerp-monitoring-agent-1.0.0-rc.3.tgz
+    version: 1.0.0-rc.3
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: added
+          description: "First release: the per-cluster rules, monitors and Vector from glerp-monitoring 2.7.0, and this cluster's own alert delivery (email by severity, Telegram for outages, the daily email and weekly check, the healthchecks.io ping), with receiver Secrets from the cluster's Vault through ESO or made by hand where there is no Vault. Every alert carries the cluster label from cluster.name, which is required. docs/upgrade-3.0.0.md"
+        - kind: added
+          description: "Vector drops containers that log nothing useful (vector.excludeContainers, default pushprox-client: about half of dev's system logs) and sends one request per batch period (vector.batchSeconds, 10 s). vector.sink.generalUrl may be empty, to send only audit and sign-in logs"
+      artifacthub.io/prerelease: "true"
+    apiVersion: v2
     appVersion: 1.0.0-rc.2
     created: "2026-12-25T04:28:13.318448013Z"
     description: 'The monitoring every GLerp cluster runs, including Harvester and
@@ -1814,4 +1930,4 @@ entries:
     urls:
     - https://github.com/green-llama/helm-charts/releases/download/k8-glerp-ai-intake-0.4.10/k8-glerp-ai-intake-0.4.10.tgz
     version: 0.4.10
-generated: "2026-12-25T04:28:13.318536125Z"
+generated: "2026-12-25T18:55:17.312663954Z"
