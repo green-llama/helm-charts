@@ -126,6 +126,11 @@ ingress:
   domain: ""
   # external-dns CNAME target (Cloudflare proxy record)
   externalDnsTarget: "pec.greenllama.tech"
+  # TLS Secret for the IngressRoute. Must be in THIS namespace (Traefik can't read another
+  # namespace's TLS Secret). Empty (default) -> `tls: {}`: the *.domain wildcard is picked by SNI
+  # from Traefik's certificate store. (Was a hard-coded letsencrypt-greenllama-tech-tls, which
+  # lives only in traefik-system and made Traefik log "secret ... does not exist" on every reload.)
+  tlsSecretName: ""
   # Strip-prefix middleware name (auto-created if ingress.enabled)
   middlewareName: intake-strip-prefix
 
