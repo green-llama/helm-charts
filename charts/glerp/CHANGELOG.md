@@ -3,6 +3,27 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## GLerp AI apps: glerp_ai_core v2.5.0, glerp_ai_agent v2.8.0
+
+- glerp_ai_core v2.5.0 (28c696c): **Green Llama staff guard.** Users without GLerp AI
+  Administrator (or the Administrator login) can no longer grant that role, change a staff user,
+  change permissions or customise the staff-only GLerp AI settings DocTypes, read their keys
+  through `frappe.client.get_password`, or run Python code (Server Scripts, custom Script
+  Reports, System Console Python). Ordinary user and permission admin is unchanged.
+- glerp_ai_agent v2.8.0 (9d1c662): "Contribute generalised learnings" is off by default and
+  staff-only; migrate runs patch `shared_learning_off`, which turns it off once on every site.
+  Agent warnings are logged again; malformed File queries are refused fast.
+- installApps unchanged: glerp_ai_agent remains opt-in per site.
+
+## MinIO IngressRoute: no cross-namespace TLS Secret
+
+- `<ns>/minio-<ns>` no longer names `letsencrypt-greenllama-tech-tls` in `tls.secretName`. That
+  Secret is in traefik-system, and Traefik reads a route's TLS Secret only from the route's own
+  namespace, so every site logged "Error configuring TLS … secret <ns>/… does not exist" on every
+  config reload (log noise; HTTPS kept working through the certificate store). The route now has
+  `tls: {}`: same certificate, picked by SNI. New optional `tenant.minio.tlsSecretName` for a
+  certificate in the tenant namespace.
+
 ## Every app pinned exactly (SOC 2 G-6)
 
 - The last four floating entries are pinned, with no code change from image 1.0.96:

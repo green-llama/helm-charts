@@ -16,8 +16,18 @@ metadata:
 spec:
   entryPoints:
     - {{ $t.ingressRoute.entryPoint | default "websecure" }}
+  # Traefik reads an IngressRoute's tls.secretName only from the route's OWN namespace, and the
+  # wildcard Secret (tenant.tlsSecretName) lives in traefik-system, so naming it here only logged
+  # "secret <ns>/... does not exist". TLS stays on with no secretName: Traefik picks the
+  # certificate by SNI from its store (the wildcard, loaded by the site's traefik-system route
+  # or the cluster TLSStore). Set tenant.minio.tlsSecretName only for a certificate that is in
+  # this namespace.
+  {{- with $t.minio.tlsSecretName }}
   tls:
-    secretName: {{ $t.tlsSecretName | quote }}
+    secretName: {{ . | quote }}
+  {{- else }}
+  tls: {}
+  {{- end }}
   routes:
     - kind: Rule
       match: Host(`minio-{{ include "glerp.tenantFqdn" . }}`) && PathPrefix(`/`)

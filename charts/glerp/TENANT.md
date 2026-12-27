@@ -12,7 +12,7 @@ Gated by `tenant.enabled` and per-object sub-toggles (all default ON except the 
 |---|---|---|
 | ServiceAccount `<ns>-sa` + `secret-reader` Role/RoleBinding | `serviceaccount.yaml`, `rbac-secret-reader.yaml` | `serviceAccount.create`, `rbac.secretReader.enabled` |
 | Traefik IngressRoute → glerp (`<ns>.<domain>`, in `traefik-system`) | `tenant/ingressroute-app.yaml` | `tenant.ingressRoute.enabled` |
-| Traefik IngressRoute → MinIO console | `tenant/ingressroute-minio.yaml` | `tenant.minio.enabled` |
+| Traefik IngressRoute `minio-<ns>.<domain>` → MinIO S3 API (Service `minio:80`, not the web console) | `tenant/ingressroute-minio.yaml` | `tenant.minio.enabled` |
 | cert-manager Certificate (leaf) | `tenant/certificate.yaml` | `tenant.certificate.enabled` |
 | ESO ExternalSecrets: ca-trust, mariadb-root, minio-creds, ghcr-cred | `tenant/externalsecrets.yaml` | `tenant.externalSecrets.enabled` |
 | ESO Password Generators + PushSecrets (seed Vault) | `tenant/vault-seed.yaml` | `tenant.vault.pushSecrets.enabled` |

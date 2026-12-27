@@ -71,6 +71,10 @@ tenant:
       store: vault-pushwriter
   minio:
     enabled: true                 # per-tenant MinIO Tenant + its IngressRoute
+    # TLS Secret for the minio-<ns> IngressRoute. Must be in the tenant namespace (Traefik can't
+    # read another namespace's TLS Secret). Empty (default) -> `tls: {}`, the certificate comes
+    # from Traefik's store by SNI (the *.domain wildcard).
+    tlsSecretName: ""
     # MinIO SERVER image, digest-pinned to our own GHCR. MinIO Inc. withdrew the community
     # server image (docker.io/minio/minio deleted, quay.io/minio/minio 401), so glerp mirrors the
     # maintained community fork (pgsty/silo) into ghcr.io/green-llama/minio (multi-arch, public).
@@ -245,7 +249,7 @@ image:
   pullPolicy: Always
   repository: ghcr.io/green-llama/glerp-image
   # tag is managed automatically by glerp-image/.github/workflows/build.yml. Do not hand-edit.
-  tag: 1.0.97
+  tag: 1.0.98
 imagePullSecrets:
   - name: ghcr-cred
 ingress:
