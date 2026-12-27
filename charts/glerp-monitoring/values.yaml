@@ -63,7 +63,11 @@ victoriaMetrics:
   # How long to retain metrics. 90d covers 3 SLA reporting months.
   retention: 90d
   storage:
-    size: 5Gi
+    # 90 days of GLerp metrics used 3.9 GiB on dev and 3.3 GiB on production (2026-12-27).
+    # 20Gi leaves plenty of room; the agent's 90% volume alert catches cleanup that has
+    # stopped. A Longhorn volume can grow but not shrink, so never set this lower than the
+    # existing volume.
+    size: 20Gi
     # StorageClass for the VictoriaMetrics PVC.
     storageClass: "longhorn"
   resources:
