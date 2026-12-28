@@ -27,6 +27,109 @@ tests:
         type: log
         log_fields: {message: "not json"}
     no_outputs_from: [audit_shape]
+  - name: audit event by a system account on its own behalf is dropped (keepSystemAccounts false)
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"patch","user":{"username":"system:serviceaccount:harvester-system:kubevirt-operator","groups":["system:serviceaccounts","system:authenticated"],"extra":{"authentication.kubernetes.io/pod-name":["virt-operator-1"]}},"objectRef":{"resource":"kubevirts","namespace":"harvester-system","name":"kubevirt"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    no_outputs_from: [audit_shape]
+  - name: audit event made for a person through impersonation is kept and names the person
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"delete","user":{"username":"system:serviceaccount:cattle-system:rancher"},"impersonatedUser":{"username":"u-abc12"},"objectRef":{"resource":"virtualmachines","namespace":"default","name":"vm1"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    outputs:
+      - extract_from: audit_shape
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "delete virtualmachines default/vm1 by u-abc12 via system:serviceaccount:cattle-system:rancher")
+              assert_eq!(.impersonatedUser.username, "u-abc12")
+  - name: refused request by a system account is kept
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"create","user":{"username":"system:serviceaccount:default:default","extra":{"authentication.kubernetes.io/pod-name":["p1"]}},"objectRef":{"resource":"clusterrolebindings","name":"x"},"responseStatus":{"code":403},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    outputs:
+      - extract_from: audit_shape
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.responseStatus.code, 403)
+              assert_eq!(.message, "create clusterrolebindings /x by system:serviceaccount:default:default")
+  - name: node admin (sudo kubectl on a server node, system:admin) is kept
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"patch","user":{"username":"system:admin","groups":["system:masters","system:authenticated"]},"objectRef":{"resource":"configmaps","namespace":"kube-system","name":"c1"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    outputs:
+      - extract_from: audit_shape
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "patch configmaps kube-system/c1 by system:admin")
+  - name: another system:masters member is kept
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"patch","user":{"username":"system:break-glass","groups":["system:masters"]},"objectRef":{"resource":"configmaps","namespace":"kube-system","name":"c1"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    outputs:
+      - extract_from: audit_shape
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "patch configmaps kube-system/c1 by system:break-glass")
+  - name: the API server's own system:masters identity is dropped
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"patch","user":{"username":"system:apiserver","groups":["system:masters","system:authenticated"]},"objectRef":{"resource":"configmaps","namespace":"kube-system","name":"c1"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    no_outputs_from: [audit_shape]
+  - name: RKE2 supervisor in system:masters is dropped
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"patch","user":{"username":"system:rke2-supervisor","groups":["system:masters"]},"objectRef":{"resource":"configmaps","namespace":"kube-system","name":"c1"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    no_outputs_from: [audit_shape]
+  - name: service-account token from a kubeconfig (not bound to a pod) is kept
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"patch","user":{"username":"system:serviceaccount:ns1:claude-dev-sa","groups":["system:serviceaccounts","system:authenticated"]},"objectRef":{"resource":"configmaps","namespace":"kube-system","name":"c1"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    outputs:
+      - extract_from: audit_shape
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "patch configmaps kube-system/c1 by system:serviceaccount:ns1:claude-dev-sa")
+  - name: Rancher per-user account (Rancher 2.14 acting for a person) is kept and names the person, even with a pod-bound token
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"update","user":{"username":"system:serviceaccount:cattle-impersonation-system:cattle-impersonation-u-74rsk","groups":["system:serviceaccounts"],"extra":{"authentication.kubernetes.io/pod-name":["x"]}},"objectRef":{"resource":"virtualmachines","namespace":"default","name":"vm1"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    outputs:
+      - extract_from: audit_shape
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "update virtualmachines default/vm1 by u-74rsk via Rancher")
+              assert_eq!(.user.username, "system:serviceaccount:cattle-impersonation-system:cattle-impersonation-u-74rsk")
+  - name: node (kubelet) is dropped
+    inputs:
+      - insert_at: audit_shape
+        type: log
+        log_fields:
+          message: '{"kind":"Event","level":"Metadata","verb":"patch","user":{"username":"system:node:ds620-0","groups":["system:nodes","system:authenticated"]},"objectRef":{"resource":"configmaps","namespace":"kube-system","name":"c1"},"responseStatus":{"code":200},"requestReceivedTimestamp":"2026-12-28T00:00:00.000000Z"}'
+    no_outputs_from: [audit_shape]
   - name: journald SSH entry is reduced to a few fields
     inputs:
       - insert_at: auth_shape
@@ -220,3 +323,22 @@ tests:
               assert_eq!(.responseCode, 201)
               assert_eq!(.timestamp, "2026-12-24T00:00:00Z")
               assert_eq!(.message, "POST /v3/tokens by u-abc12")
+
+  - name: heartbeat (vector.heartbeatSeconds) names its host and cluster, nothing else
+    inputs:
+      - insert_at: heartbeat_shape
+        type: log
+        log_fields:
+          message: "vector heartbeat"
+          service: vector
+    outputs:
+      - extract_from: heartbeat_shape
+        conditions:
+          - type: vrl
+            source: |
+              assert_eq!(.message, "vector heartbeat")
+              assert_eq!(.log_source, "heartbeat")
+              assert_eq!(.cluster, "dev")
+              assert_eq!(.host, "testnode")
+              assert!(is_timestamp(.timestamp))
+              assert!(!exists(.service))

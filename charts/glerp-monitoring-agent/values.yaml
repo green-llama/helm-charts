@@ -137,6 +137,13 @@ vector:
   auditLog:
     enabled: true
     path: /var/lib/rancher/rke2/server/logs/audit.log   # present on control-plane nodes only
+    # false: send only people's requests (accounts not named system:*, impersonation as
+    # Rancher does, the node admin system:admin / system:masters, service-account tokens
+    # not bound to a pod) and refused requests (401, 403); drop what controllers and nodes
+    # do on their own behalf. Harvester's own audit policy logs about
+    # 340,000 changes a day, every one by a controller or node (2026-12-28); the full log
+    # stays in the cluster's own audit files.
+    keepSystemAccounts: false
   journald:
     enabled: true
     # Syslog facilities read from each node's journal: auth (4) and authpriv (10), the lines
@@ -169,6 +176,9 @@ vector:
   # thread, so its memory grew with the node's size. 2 threads read dev's largest node backlog
   # (155 MiB) in about 25 s.
   threads: 2
+  # One "heartbeat" event per host every N seconds into the audit store; 0 = none. Set 300 on a
+  # sender to another cluster's log intake, whose LogSenderSilent alert watches for them.
+  heartbeatSeconds: 0
   resources:
     requests: {cpu: 20m, memory: 64Mi}
     # The first start (no checkpoints yet) reads every existing log of the watched pods at once.

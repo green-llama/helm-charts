@@ -178,6 +178,15 @@ sources:
     include: [{{ $v.auditLog.path | quote }}]
     read_from: beginning
   {{- end }}
+  {{- if $v.heartbeatSeconds }}
+  # One event per host every heartbeatSeconds, so the receiving cluster can tell a quiet
+  # sender from one whose logs stopped arriving (glerp-monitoring's LogSenderSilent).
+  src_heartbeat:
+    type: demo_logs
+    format: shuffle
+    lines: ["vector heartbeat"]
+    interval: {{ $v.heartbeatSeconds }}
+  {{- end }}
   {{- if $v.journald.enabled }}
   src_auth:
     type: journald
@@ -261,13 +270,50 @@ transforms:
       ev = remove!(ev, ["requestObject"])
       ev = remove!(ev, ["responseObject"])
       . = ev
+      {{- if not $v.auditLog.keepSystemAccounts }}
+      # People only (vector.auditLog.keepSystemAccounts false): drop what controllers and
+      # nodes do on their own behalf. Kept:
+      # - accounts not named system:*, and requests made for a person (impersonation, as
+      #   Rancher does);
+      # - the node admin (system:admin, group system:masters: `sudo kubectl` on a server
+      #   node), except the API server's and RKE2's own identities in that group;
+      # - service-account tokens not bound to a pod (a token in someone's kubeconfig), and
+      #   Rancher's per-user accounts (cattle-impersonation-system:cattle-impersonation-<user>:
+      #   how Rancher 2.14 acts for a person on a downstream cluster, seen on Harvester);
+      # - any refused request (401, 403).
+      user = string(.user.username) ?? ""
+      code = int(.responseStatus.code) ?? 0
+      masters = includes(array(.user.groups) ?? [], "system:masters") && !includes(["system:apiserver", "system:rke2-supervisor", "system:k3s-supervisor"], user)
+      podToken = exists(.user.extra."authentication.kubernetes.io/pod-name")
+      rancherUser = starts_with(user, "system:serviceaccount:cattle-impersonation-system:cattle-impersonation-")
+      person = !starts_with(user, "system:") || exists(.impersonatedUser) || user == "system:admin" || masters || rancherUser || (starts_with(user, "system:serviceaccount:") && !podToken)
+      if !person && code != 401 && code != 403 { abort }
+      {{- end }}
       .log_source = "k8s-audit"
       .cluster = {{ .Values.cluster.name | quote }}
       .host = get_env_var("VECTOR_SELF_NODE_NAME") ?? "unknown"
       .timestamp = .requestReceivedTimestamp
       ns = string(.objectRef.namespace) ?? ""
       name = string(.objectRef.name) ?? ""
-      .message = join([string(.verb) ?? "?", string(.objectRef.resource) ?? "?", ns + "/" + name, "by", string(.user.username) ?? "?"], " ")
+      who = string(.user.username) ?? "?"
+      if exists(.impersonatedUser) { who = (string(.impersonatedUser.username) ?? "?") + " via " + who }
+      if starts_with(who, "system:serviceaccount:cattle-impersonation-system:cattle-impersonation-") {
+        who = replace(who, "system:serviceaccount:cattle-impersonation-system:cattle-impersonation-", "") + " via Rancher"
+      }
+      .message = join([string(.verb) ?? "?", string(.objectRef.resource) ?? "?", ns + "/" + name, "by", who], " ")
+  {{- end }}
+  {{- if $v.heartbeatSeconds }}
+  heartbeat_shape:
+    type: remap
+    inputs: [src_heartbeat]
+    source: |
+      . = {
+        "message": "vector heartbeat",
+        "timestamp": now(),
+        "host": get_env_var("VECTOR_SELF_NODE_NAME") ?? "unknown",
+        "log_source": "heartbeat",
+        "cluster": {{ .Values.cluster.name | quote }}
+      }
   {{- end }}
   {{- if $v.journald.enabled }}
   auth_shape:
@@ -300,7 +346,7 @@ sinks:
   {{- end }}
   to_audit:
     type: elasticsearch
-    inputs: [rancher_audit_shape{{ if $v.auditLog.enabled }}, audit_shape{{ end }}{{ if $v.journald.enabled }}, auth_shape{{ end }}]
+    inputs: [rancher_audit_shape{{ if $v.auditLog.enabled }}, audit_shape{{ end }}{{ if $v.journald.enabled }}, auth_shape{{ end }}{{ if $v.heartbeatSeconds }}, heartbeat_shape{{ end }}]
     endpoints: [{{ printf "%s/insert/elasticsearch/" (trimSuffix "/" $audit) | quote }}]
     api_version: v8
     compression: gzip
