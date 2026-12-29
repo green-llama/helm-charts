@@ -2565,6 +2565,63 @@ entries:
   glerp-monitoring-agent:
   - annotations:
       artifacthub.io/changes: |
+        - kind: fixed
+          description: "Service accounts in kube-system are never counted as people when acting for themselves. The controller-manager's per-controller accounts (for example daemon-set-controller, clusterrole-aggregation-controller, token-cleaner) and the network plugin's host token (canal) use tokens not bound to a pod, so the kubeconfig-token rule counted them as people: on Harvester after rc.16 they showed as actors, and ClusterRole or Secret changes by them would have raised SecretsOrPermissionsChangedByPerson. With the default filter their events are no longer sent"
+        - kind: added
+          description: "Every Kubernetes API audit event gets person (true or false) and, for a person, actor (the person's name: the impersonated user, the Rancher user id for Rancher's per-user accounts, else the account), whatever vector.auditLog.keepSystemAccounts is set to. glerp-monitoring 3.0.0-rc.15's SecretsOrPermissionsChangedByPerson reads them, so it now covers people working through Rancher, sudo kubectl on a node and personal kubeconfig tokens. New vector.auditLog.notPeople (default Rancher's own cattle account): accounts never counted as people when acting for themselves. Upgrade this chart before glerp-monitoring 3.0.0-rc.15"
+        - kind: added
+          description: "First release: the per-cluster rules, monitors and Vector from glerp-monitoring 2.7.0, and this cluster's own alert delivery (email by severity, Telegram for outages, the daily email and weekly check, the dead-man ping), with receiver Secrets from the cluster's Vault through ESO or made by hand where there is no Vault. Every alert carries the cluster label from cluster.name, which is required. docs/upgrade-3.0.0.md"
+        - kind: added
+          description: "Vector drops containers that log nothing useful (vector.excludeContainers, default pushprox-client: about half of dev's system logs) and sends one request per batch period (vector.batchSeconds, 10 s). vector.sink.generalUrl may be empty, to send only audit and sign-in logs"
+        - kind: added
+          description: "vector.heartbeatSeconds (default 0, off): one heartbeat event per host into the audit store, for a sender to another cluster's log intake, whose LogSenderSilent alert (glerp-monitoring 3.0.0-rc.13) fires when they stop"
+        - kind: added
+          description: "vector.auditLog.keepSystemAccounts (default false): from the Kubernetes API audit log, Vector sends only people's requests: accounts not named system:*, requests made for a person through impersonation (the message names the person), the node admin (system:admin and other system:masters members, except the API server's and RKE2's own), service-account tokens not bound to a pod (a token in someone's kubeconfig), Rancher's per-user accounts (cattle-impersonation-<user>, how Rancher acts for a person on Harvester; the message names the user), and refused requests (401, 403); what controllers and nodes do on their own behalf stays in the cluster's audit files. Harvester's own policy logs about 340,000 controller changes a day"
+        - kind: added
+          description: "The GLerp storage dashboards (Cluster Overview, Namespace Breakdown, Customer Report, Capacity Planning, Disks) moved here from glerp-monitoring, so every cluster, Harvester and the Rancher management cluster included, shows storage the same way (grafana.dashboards.enabled, on by default). Long-term panels read VictoriaMetrics where it runs and the cluster's Prometheus elsewhere; MinIO and DirectPV panels say Not on this cluster where those don't run. The Disks dashboard gains a Health now row: disks not ready or not schedulable, degraded or faulted volumes and a list of them. Upgrade glerp-monitoring to 3.0.0-rc.14 first on dev and production, or each dashboard is briefly provided twice"
+        - kind: added
+          description: "vector.auditLog.keepAccounts (default empty): system accounts whose API audit events are kept anyway. On Harvester, its own API's account (system:serviceaccount:harvester-system:harvester), which makes the changes asked for in Harvester's UI; the person is in Rancher's audit log when Harvester is opened through Rancher"
+        - kind: added
+          description: "alerts.nodeFilesystemExcludeMountpoints (regex, default empty): mount points the node filesystem space alerts skip. On Harvester, its Longhorn disks (/var/lib/harvester/(extra-disks|defaultdisk).*), which the Longhorn disk alerts already cover at their own thresholds. Before, the node disk alert also covered them and was critical at 90 %"
+        - kind: changed
+          description: "alertmanager.telegram.chatId is checked: anything but a whole number (brackets, spaces, an @ name) fails with a clear message, instead of a server-side apply error on install. An unquoted ID is now written as an integer, not in exponent form"
+        - kind: changed
+          description: "Dead-man switch: healthchecks.* is now deadManSwitch.*, and the always-firing DeadManSwitch pings the glerp-deadman service on Google Cloud Run, where Google Cloud Monitoring alerts when a cluster's pings stop for 15 minutes. The ping URL and token come from Vault (deadman: url, token) into the Secret glerp-deadman-ping, and the token goes in the Authorization header. It also stops while every email failed for 30 minutes. docs/dead-man-switch.md"
+      artifacthub.io/prerelease: "true"
+    apiVersion: v2
+    appVersion: 1.0.0-rc.17
+    created: "2026-12-29T04:35:43.210682914Z"
+    description: 'The monitoring every GLerp cluster runs, including Harvester and
+      the Rancher management cluster: storage, node disk, Longhorn, DirectPV, backup
+      and Harvester alert rules for the cluster''s own Prometheus, the recording rules
+      the GLerp dashboards read, the cluster''s own alert delivery (email, Telegram
+      for outages, the daily email, the dead-man ping), and Vector for the cluster''s
+      logs. '
+    digest: 8da5299b3a326f50b9a920ebcc300c956d9c829b3209263e43232bec144d97e7
+    home: https://github.com/green-llama/k8-glerp-monitoring
+    icon: https://raw.githubusercontent.com/green-llama/helm-charts/main/icons/glerp-monitoring-agent.svg
+    keywords:
+    - monitoring
+    - alerting
+    - prometheus
+    - longhorn
+    - directpv
+    - velero
+    - harvester
+    - vector
+    - glerp
+    maintainers:
+    - email: ops@greenllama.tech
+      name: Green Llama Technologies
+    name: glerp-monitoring-agent
+    sources:
+    - https://github.com/green-llama/k8-glerp-monitoring
+    type: application
+    urls:
+    - https://github.com/green-llama/helm-charts/releases/download/glerp-monitoring-agent-1.0.0-rc.17/glerp-monitoring-agent-1.0.0-rc.17.tgz
+    version: 1.0.0-rc.17
+  - annotations:
+      artifacthub.io/changes: |
         - kind: added
           description: "Every Kubernetes API audit event gets person (true or false) and, for a person, actor (the person's name: the impersonated user, the Rancher user id for Rancher's per-user accounts, else the account), whatever vector.auditLog.keepSystemAccounts is set to. glerp-monitoring 3.0.0-rc.15's SecretsOrPermissionsChangedByPerson reads them, so it now covers people working through Rancher, sudo kubectl on a node and personal kubeconfig tokens. New vector.auditLog.notPeople (default Rancher's own cattle account): accounts never counted as people when acting for themselves. Upgrade this chart before glerp-monitoring 3.0.0-rc.15"
         - kind: added
@@ -3566,4 +3623,4 @@ entries:
     urls:
     - https://github.com/green-llama/helm-charts/releases/download/k8-glerp-ai-intake-0.4.11/k8-glerp-ai-intake-0.4.11.tgz
     version: 0.4.11
-generated: "2026-12-29T04:09:45.726816456Z"
+generated: "2026-12-29T04:35:43.210871328Z"
