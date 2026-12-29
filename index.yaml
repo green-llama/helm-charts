@@ -476,6 +476,94 @@ entries:
   glerp-monitoring:
   - annotations:
       artifacthub.io/changes: |
+        - kind: changed
+          description: "The storage dashboards (Cluster Overview, Namespace Breakdown, Customer Report, Capacity Planning, Disks) moved to glerp-monitoring-agent 1.0.0-rc.15, so every cluster has the same ones. This chart keeps the uptime and security dashboards. Upgrade this chart before the agent"
+        - kind: security
+          description: "Log intake (ingest.*, off by default): one route per sender at /<sender>/insert/elasticsearch/, writing only to ingest.store (vlogs-audit), with the sender's own password, cluster=<sender> forced on every event (requests with VictoriaLogs' extra_fields argument refused), the tenant forced to 0 (AccountID, ProjectID), per-sender rate (ingest.rateLimit) and size (ingest.maxRequestBodyBytes) limits, and LogSenderSilent when a sender's heartbeats stop (ingest.silentFor). Before, any sender could write to every store and set any cluster field. ingest.senders now names each sender's cluster.name: [rancher, harvester]"
+          description: "The security report server's route now requires the sign-in (reportServer.middlewares, default google-mfa, plus its /_oauth callback); the chart refuses to render the route without one. Before, the route had no sign-in and the kube-bench and ZAP reports were open to the internet. A NetworkPolicy admits only this namespace and Traefik, and the user everyone is signed in as can only upload and read (no admin, delete, rename, share or execute). FileBrowser pinned to v2.63.23 by digest"
+        - kind: changed
+          description: "The weekly ZAP scan runs Sundays at 05:00 UTC (zapScan.schedule; was 02:00), out of the sites' daily backup window (02:00 UTC). On dev, two scans that ran during the backup timed out. The security dashboard shows the configured schedule instead of a fixed time"
+        - kind: changed
+          description: "Alert rules and this cluster's alert delivery (Alertmanager routes, email, Telegram for outages, the daily email, the dead-man ping) moved to glerp-monitoring-agent, which every cluster installs. Every cluster routes its own alerts and keeps its own logs: nothing is sent between dev and production. docs/upgrade-3.0.0.md"
+        - kind: changed
+          description: "Karma, the log stores (VictoriaLogs) and log alerts, and iDRAC hardware alerts work on this cluster only: Karma reads this cluster's Alertmanager, Vector on this cluster fills its stores"
+        - kind: added
+          description: "Log search page: VictoriaLogs' own search UI behind the sign-in, one hostname per store (victoriaLogs.ui.hosts). Only its page and query API (/select/) are reachable through it"
+        - kind: added
+          description: "Log intake (ingest.*), off by default, for systems with no log store of their own: log writes only, a password per sender generated into Vault, a public name"
+        - kind: changed
+          description: "Log stores sized from dev's log volume: vlogs 50Gi (90 days), vlogs-audit 20Gi (365 days)"
+        - kind: changed
+          description: "victoriaMetrics.storage.size defaults to 20Gi (was 5Gi): 90 days of metrics used 3.9 GiB on dev, which filled 80% of the old default. Dev and production already run 20Gi volumes"
+        - kind: changed
+          description: "An upgrade that still sets moved or renamed values (alertmanager, emailDigest, vector, longhorn, karma.ingress, ...) stops and names them, instead of ignoring them"
+        - kind: changed
+          description: "cluster.name is required (the old default gl-dev2 is gone). It is the cluster label on every alert and the cluster of maintenance-window silences, the same in every chart on the cluster"
+        - kind: changed
+          description: "Maintenance Admin needs nothing set by hand: sign-in is the Google sign-in (X-Forwarded-User from google-mfa; a NetworkPolicy lets only Traefik reach the pod), and ESO's Grafana generator makes its Grafana token from Rancher Monitoring's grafana-admin Secret (Rancher's Grafana needs basic sign-in turned on). maintenanceAdmin.grafanaToken and auth.password are removed; auth.mode basic is a fallback with a password ESO generates into Vault"
+        - kind: changed
+          description: "Maintenance windows record who scheduled them, and their silences are limited to this cluster"
+        - kind: fixed
+          description: "Deleting a maintenance window now expires its Alertmanager silence. The server called a path Alertmanager doesn't have (DELETE /api/v2/silences/<id>), so the silence ran to its end time"
+        - kind: changed
+          description: "Karma hides DeadManSwitch (the agent's renamed dead-man alert) instead of HealthchecksPing. A leftover healthchecks block in this chart's values now names its new place, the agent's deadManSwitch. docs/dead-man-switch.md"
+      artifacthub.io/prerelease: "true"
+    apiVersion: v2
+    appVersion: 3.0.0-rc.14
+    created: "2026-12-29T00:22:58.605107506Z"
+    dependencies:
+    - alias: blackbox-exporter
+      condition: blackbox-exporter.enabled
+      name: prometheus-blackbox-exporter
+      repository: https://prometheus-community.github.io/helm-charts
+      version: 9.4.0
+    - condition: trivy-operator.enabled
+      name: trivy-operator
+      repository: https://aquasecurity.github.io/helm-charts/
+      version: 0.35.0
+    - condition: prometheus-pushgateway.enabled
+      name: prometheus-pushgateway
+      repository: https://prometheus-community.github.io/helm-charts
+      version: 2.14.0
+    description: 'Uptime and SLA probing for GLerp sites (Blackbox Exporter), VictoriaMetrics
+      (90-day retention), the GLerp Grafana dashboards, customer storage alerts, security
+      scanning (Trivy, kube-bench, OWASP ZAP), the Maintenance Window Admin, Karma,
+      this cluster''s log stores (VictoriaLogs) with log alerts and a log search page,
+      and iDRAC hardware alerts. For dev and production. Alert rules and alert delivery
+      are in glerp-monitoring-agent. New sites are found by labelling their Service. '
+    digest: 5afe2b9a5ef053a1947028490db3ebd9f34d052563762598b896c89b29ce02c8
+    home: https://github.com/green-llama/k8-glerp-monitoring
+    icon: https://raw.githubusercontent.com/green-llama/helm-charts/main/icons/glerp-monitoring.svg
+    keywords:
+    - monitoring
+    - uptime
+    - sla
+    - storage
+    - longhorn
+    - minio
+    - directpv
+    - security
+    - trivy
+    - kube-bench
+    - owasp-zap
+    - maintenance
+    - karma
+    - victorialogs
+    - logs
+    - glerp
+    - erpnext
+    maintainers:
+    - email: ops@greenllama.tech
+      name: Green Llama Technologies
+    name: glerp-monitoring
+    sources:
+    - https://github.com/green-llama/k8-glerp-monitoring
+    type: application
+    urls:
+    - https://github.com/green-llama/helm-charts/releases/download/glerp-monitoring-3.0.0-rc.14/glerp-monitoring-3.0.0-rc.14.tgz
+    version: 3.0.0-rc.14
+  - annotations:
+      artifacthub.io/changes: |
         - kind: security
           description: "Log intake (ingest.*, off by default): one route per sender at /<sender>/insert/elasticsearch/, writing only to ingest.store (vlogs-audit), with the sender's own password, cluster=<sender> forced on every event (requests with VictoriaLogs' extra_fields argument refused), the tenant forced to 0 (AccountID, ProjectID), per-sender rate (ingest.rateLimit) and size (ingest.maxRequestBodyBytes) limits, and LogSenderSilent when a sender's heartbeats stop (ingest.silentFor). Before, any sender could write to every store and set any cluster field. ingest.senders now names each sender's cluster.name: [rancher, harvester]"
           description: "The security report server's route now requires the sign-in (reportServer.middlewares, default google-mfa, plus its /_oauth callback); the chart refuses to render the route without one. Before, the route had no sign-in and the kube-bench and ZAP reports were open to the internet. A NetworkPolicy admits only this namespace and Traefik, and the user everyone is signed in as can only upload and read (no admin, delete, rename, share or execute). FileBrowser pinned to v2.63.23 by digest"
@@ -2304,6 +2392,59 @@ entries:
         - kind: added
           description: "vector.auditLog.keepSystemAccounts (default false): from the Kubernetes API audit log, Vector sends only people's requests: accounts not named system:*, requests made for a person through impersonation (the message names the person), the node admin (system:admin and other system:masters members, except the API server's and RKE2's own), service-account tokens not bound to a pod (a token in someone's kubeconfig), Rancher's per-user accounts (cattle-impersonation-<user>, how Rancher acts for a person on Harvester; the message names the user), and refused requests (401, 403); what controllers and nodes do on their own behalf stays in the cluster's audit files. Harvester's own policy logs about 340,000 controller changes a day"
         - kind: added
+          description: "The GLerp storage dashboards (Cluster Overview, Namespace Breakdown, Customer Report, Capacity Planning, Disks) moved here from glerp-monitoring, so every cluster, Harvester and the Rancher management cluster included, shows storage the same way (grafana.dashboards.enabled, on by default). Long-term panels read VictoriaMetrics where it runs and the cluster's Prometheus elsewhere; MinIO and DirectPV panels say Not on this cluster where those don't run. The Disks dashboard gains a Health now row: disks not ready or not schedulable, degraded or faulted volumes and a list of them. Upgrade glerp-monitoring to 3.0.0-rc.14 first on dev and production, or each dashboard is briefly provided twice"
+        - kind: added
+          description: "vector.auditLog.keepAccounts (default empty): system accounts whose API audit events are kept anyway. On Harvester, its own API's account (system:serviceaccount:harvester-system:harvester), which makes the changes asked for in Harvester's UI; the person is in Rancher's audit log when Harvester is opened through Rancher"
+        - kind: added
+          description: "alerts.nodeFilesystemExcludeMountpoints (regex, default empty): mount points the node filesystem space alerts skip. On Harvester, its Longhorn disks (/var/lib/harvester/(extra-disks|defaultdisk).*), which the Longhorn disk alerts already cover at their own thresholds. Before, the node disk alert also covered them and was critical at 90 %"
+        - kind: changed
+          description: "alertmanager.telegram.chatId is checked: anything but a whole number (brackets, spaces, an @ name) fails with a clear message, instead of a server-side apply error on install. An unquoted ID is now written as an integer, not in exponent form"
+        - kind: changed
+          description: "Dead-man switch: healthchecks.* is now deadManSwitch.*, and the always-firing DeadManSwitch pings the glerp-deadman service on Google Cloud Run, where Google Cloud Monitoring alerts when a cluster's pings stop for 15 minutes. The ping URL and token come from Vault (deadman: url, token) into the Secret glerp-deadman-ping, and the token goes in the Authorization header. It also stops while every email failed for 30 minutes. docs/dead-man-switch.md"
+      artifacthub.io/prerelease: "true"
+    apiVersion: v2
+    appVersion: 1.0.0-rc.15
+    created: "2026-12-29T00:22:58.793477162Z"
+    description: 'The monitoring every GLerp cluster runs, including Harvester and
+      the Rancher management cluster: storage, node disk, Longhorn, DirectPV, backup
+      and Harvester alert rules for the cluster''s own Prometheus, the recording rules
+      the GLerp dashboards read, the cluster''s own alert delivery (email, Telegram
+      for outages, the daily email, the dead-man ping), and Vector for the cluster''s
+      logs. '
+    digest: 7c522981d5413e26a4b7adcf6f28530981cf22aca3cca2fc3ba62e867301964a
+    home: https://github.com/green-llama/k8-glerp-monitoring
+    icon: https://raw.githubusercontent.com/green-llama/helm-charts/main/icons/glerp-monitoring-agent.svg
+    keywords:
+    - monitoring
+    - alerting
+    - prometheus
+    - longhorn
+    - directpv
+    - velero
+    - harvester
+    - vector
+    - glerp
+    maintainers:
+    - email: ops@greenllama.tech
+      name: Green Llama Technologies
+    name: glerp-monitoring-agent
+    sources:
+    - https://github.com/green-llama/k8-glerp-monitoring
+    type: application
+    urls:
+    - https://github.com/green-llama/helm-charts/releases/download/glerp-monitoring-agent-1.0.0-rc.15/glerp-monitoring-agent-1.0.0-rc.15.tgz
+    version: 1.0.0-rc.15
+  - annotations:
+      artifacthub.io/changes: |
+        - kind: added
+          description: "First release: the per-cluster rules, monitors and Vector from glerp-monitoring 2.7.0, and this cluster's own alert delivery (email by severity, Telegram for outages, the daily email and weekly check, the dead-man ping), with receiver Secrets from the cluster's Vault through ESO or made by hand where there is no Vault. Every alert carries the cluster label from cluster.name, which is required. docs/upgrade-3.0.0.md"
+        - kind: added
+          description: "Vector drops containers that log nothing useful (vector.excludeContainers, default pushprox-client: about half of dev's system logs) and sends one request per batch period (vector.batchSeconds, 10 s). vector.sink.generalUrl may be empty, to send only audit and sign-in logs"
+        - kind: added
+          description: "vector.heartbeatSeconds (default 0, off): one heartbeat event per host into the audit store, for a sender to another cluster's log intake, whose LogSenderSilent alert (glerp-monitoring 3.0.0-rc.13) fires when they stop"
+        - kind: added
+          description: "vector.auditLog.keepSystemAccounts (default false): from the Kubernetes API audit log, Vector sends only people's requests: accounts not named system:*, requests made for a person through impersonation (the message names the person), the node admin (system:admin and other system:masters members, except the API server's and RKE2's own), service-account tokens not bound to a pod (a token in someone's kubeconfig), Rancher's per-user accounts (cattle-impersonation-<user>, how Rancher acts for a person on Harvester; the message names the user), and refused requests (401, 403); what controllers and nodes do on their own behalf stays in the cluster's audit files. Harvester's own policy logs about 340,000 controller changes a day"
+        - kind: added
           description: "vector.auditLog.keepAccounts (default empty): system accounts whose API audit events are kept anyway. On Harvester, its own API's account (system:serviceaccount:harvester-system:harvester), which makes the changes asked for in Harvester's UI; the person is in Rancher's audit log when Harvester is opened through Rancher"
         - kind: added
           description: "alerts.nodeFilesystemExcludeMountpoints (regex, default empty): mount points the node filesystem space alerts skip. On Harvester, its Longhorn disks (/var/lib/harvester/(extra-disks|defaultdisk).*), which the Longhorn disk alerts already cover at their own thresholds. Before, the node disk alert also covered them and was critical at 90 %"
@@ -3188,4 +3329,4 @@ entries:
     urls:
     - https://github.com/green-llama/helm-charts/releases/download/k8-glerp-ai-intake-0.4.11/k8-glerp-ai-intake-0.4.11.tgz
     version: 0.4.11
-generated: "2026-12-28T23:34:34.638758535Z"
+generated: "2026-12-29T00:22:58.793811641Z"
