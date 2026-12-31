@@ -3,6 +3,17 @@
 Notable changes to the `glerp` Helm chart. Chart versions are published automatically by the
 `green-llama/glerp-image` pipeline; this file records the meaningful functional changes.
 
+## Management network block for every site (SOC 2 G-28)
+
+- New NetworkPolicy `glerp-tenant-deny-management-egress` in every tenant namespace (policy 7 in
+  `templates/tenant/networkpolicy.yaml`, label `glerp.io/policy=management-block`): site pods can
+  no longer connect to the management network (Harvester servers' management subnet, iDRACs,
+  Rancher management cluster and VIPs, jumpbox). All other outbound traffic is unchanged.
+- The address list is in one commented file, `templates/tenant/_management-network.tpl`, with the
+  rules for updating it; TENANT.md "Management network block" explains the procedure.
+- On by default (fail-secure, like G-2); `tenant.networkPolicy.managementEgressBlock.blockedCIDRs`
+  replaces the list for a cluster on another network. No app or image change.
+
 ## GLerp AI apps: glerp_ai_core v2.5.0, glerp_ai_agent v2.8.0
 
 - glerp_ai_core v2.5.0 (28c696c): **Green Llama staff guard.** Users without GLerp AI

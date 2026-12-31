@@ -1,8 +1,10 @@
 {{- /*
 Tenant ingress isolation (SOC 2 G-2). Ingress-only: a tenant's pods accept connections from their
 own namespace, from Traefik (the site and the MinIO IngressRoute), from the MinIO Operator and from
-the MinIO metrics scrapers — nothing else. Egress is not restricted, so outbound integrations
-(SMTP/IMAP, AI services, Vault/KES, PostGIS, external APIs) need no rules.
+the MinIO metrics scrapers — nothing else. Egress is open, so outbound integrations
+(SMTP/IMAP, AI services, Vault/KES, PostGIS, external APIs) need no rules — with one exception:
+policy 7 (SOC 2 G-28 (a)) stops site pods connecting to the management network listed in
+_management-network.tpl.
 
 Proven by hand on dev backuptest/glfam and prod greenllama (2026-12-18) before templating; see
 soc2-readiness network-policy-draft/03-dev-pilot.yaml. Names differ from that hand-applied set
@@ -142,5 +144,35 @@ spec:
   policyTypes: [Ingress]
   ingress:
     {{- toYaml . | nindent 4 }}
+{{- end }}
+{{- $mb := $np.managementEgressBlock | default dict -}}
+{{- if ne (toString (get $mb "enabled")) "false" }}
+{{- /* Fail secure like the rest of this file: on by default, and an upgrade with --reuse-values
+whose old values lack this block still renders it. */ -}}
+{{- $cidrs := $mb.blockedCIDRs | default (include "glerp.managementBlockedCIDRs" . | fromYamlArray) -}}
+{{- if not $cidrs }}{{ fail "tenant.networkPolicy.managementEgressBlock: the blocked address list is empty" }}{{ end }}
+---
+# 7. No connections from site pods to the management network (SOC 2 G-28 (a)). Everything else stays
+#    allowed: the internet, pods and services in the cluster, the nodes. The address list and how to
+#    change it: templates/tenant/_management-network.tpl. IPv4 only (the clusters are IPv4-only).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: glerp-tenant-deny-management-egress
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "erpnext.labels" . | nindent 4 }}
+    glerp.io/policy: management-block
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              {{- range $cidrs }}
+              - {{ . }}
+              {{- end }}
 {{- end }}
 {{- end }}

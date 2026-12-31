@@ -20,6 +20,7 @@ Gated by `tenant.enabled` and per-object sub-toggles (all default ON except the 
 | Velero daily backup Schedule | `tenant/velero-schedule.yaml` | `tenant.velero.enabled` |
 | Uptime-probe Service (labeled for glerp-monitoring) | `tenant/monitoring-probe-service.yaml` | `tenant.monitoringProbe.enabled` |
 | NetworkPolicies: tenant ingress isolation (SOC 2 G-2) | `tenant/networkpolicy.yaml` | `tenant.networkPolicy.enabled` |
+| NetworkPolicy: no connections to the management network (SOC 2 G-28) | `tenant/networkpolicy.yaml` + `tenant/_management-network.tpl` | `tenant.networkPolicy.managementEgressBlock.enabled` |
 
 **Secret seeding is automated.** The ESO `Password` generators create the mariadb-root and
 minio access/secret keys in-cluster and `PushSecret` writes them INTO Vault
@@ -37,7 +38,7 @@ ExternalSecrets then sync them back. **No more manual `openssl rand` in the vaul
 - the MinIO Operator → MinIO :9000 and KES :7373;
 - the monitoring namespaces → MinIO :9000 (metrics).
 
-Outgoing traffic is not restricted. Another namespace calling a site by its in-cluster address is
+Outgoing traffic is open except to the management network (next section). Another namespace calling a site by its in-cluster address is
 refused; integrations (GLerp AI engine, intake, other sites) use the site's public URL through
 Traefik. Add a site-specific exception with `tenant.networkPolicy.extraIngress`. Needs a
 NetworkPolicy-enforcing CNI (Calico on every Green Llama cluster). Kubelet health checks are not
@@ -47,6 +48,34 @@ affected. Turning it off removes the policies on the next upgrade.
 (`g2-*`, label `soc2/g2=pilot`: backuptest, glfam, greenllama) get the chart's `glerp-tenant-*`
 policies alongside it; then remove the old set with
 `kubectl -n <ns> delete networkpolicy -l soc2/g2=pilot`.
+
+### Management network block (SOC 2 G-28)
+
+`glerp-tenant-deny-management-egress` (label `glerp.io/policy=management-block`) lets a site's pods
+connect anywhere **except** the management network: the Harvester servers' management subnet, the
+iDRACs, the Rancher management cluster and its VIPs, and the jumpbox. A compromised site therefore
+cannot reach the servers' consoles or the management cluster's sign-in pages. The internet, the
+site's own pods and services, other in-cluster services and the nodes stay reachable.
+
+**The address list lives in one file: [`templates/tenant/_management-network.tpl`](templates/tenant/_management-network.tpl).**
+Each entry is commented with what it is. When the management layer changes (a server, iDRAC,
+Rancher node, VIP or jumpbox added, removed or re-addressed), edit that file, following its rules:
+
+1. Write each range on its own boundary (a /31 starts on an even address, a /28 on a multiple of
+   16); the file has a one-line Python check.
+2. Never list a cluster node, the pod range `10.42.0.0/16`, the service range `10.43.0.0/16` or a
+   Traefik/MetalLB address: sites would lose their database, DNS or routing.
+3. Release the chart; every site picks up the new list on its next upgrade.
+4. Re-run the SOC 2 checks (`soc2-readiness` `network-policy-draft/run-g28-checks.sh`) and keep the
+   output as evidence.
+
+A cluster on a different network can replace the list with
+`tenant.networkPolicy.managementEgressBlock.blockedCIDRs`. An empty resulting list fails the
+install rather than rendering an empty block. Like the G-2 policies it is on by default, survives
+`--reuse-values` upgrades, and is removed only by setting `managementEgressBlock.enabled=false` or
+`tenant.networkPolicy.enabled=false`.
+
+Check a site: `kubectl -n <ns> get networkpolicy -l glerp.io/policy=management-block`.
 
 ## Routing & TLS (IngressRoute)
 
